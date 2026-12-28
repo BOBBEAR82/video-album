@@ -30,8 +30,14 @@ export async function setUpOffline(onUpdate) {
       registration.waiting?.postMessage('update');
     });
   };
+  const watch = () => registration.installing?.addEventListener('statechange', offer);
+  registration.addEventListener('updatefound', watch);
+  watch();   // a download may already have started
   offer();
-  registration.addEventListener('updatefound', () => registration.installing?.addEventListener('statechange', offer));
+  // iPhone keeps a Home Screen app paused instead of loading it again, so also look each time she comes back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') registration.update().then(offer, () => { /* no network */ });
+  });
   let bad = ['cache'];
   for (let i = 0; i < 240; i++) {
     if (registration.active) bad = await badFiles();

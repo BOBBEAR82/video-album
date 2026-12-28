@@ -4,6 +4,7 @@ import {
   ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget,
   CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
 } from '../vendor/mediabunny.min.mjs';
+import { ART, layout, use } from './art.js';
 import { freeCanvas, makeCanvas } from './media.js';
 
 const FPS = 30, RATE = 48000, CHUNK = 5;
@@ -13,15 +14,32 @@ const breathe = () => new Promise(resolve => setTimeout(resolve));
 
 // ---------- Timeline ----------
 
-const TITLE_SECONDS = 3.4;
+const TITLE_SECONDS = 3.4, END_SECONDS = 3.2;
+const PAGE_SIZES = [1, 2, 1, 3];          // how many photos share a page, in turn
+const PAGE_TIMES = [0, 1, 1.5, 1.9];      // a page with more photos stays longer
+
+// Clips, and photos with words, always get a page of their own.
+function pagesOf(items, captions) {
+  const pages = [];
+  let turn = 0, open = null;
+  for (const item of items) {
+    const caption = captions[item.id] || '';
+    if (item.kind === 'clip' || caption) { pages.push({ kind: item.kind, items: [item], caption }); open = null; continue; }
+    if (!open) { open = { kind: 'photo', items: [], caption: '', room: PAGE_SIZES[turn++ % PAGE_SIZES.length] }; pages.push(open); }
+    open.items.push(item);
+    if (open.items.length === open.room) open = null;
+  }
+  return pages;
+}
 
 // An album is { items, look, photoSeconds, title, captions }.
 export function buildTimeline({ items, look, photoSeconds, title, captions = {} }) {
-  const parts = items.map(item => ({
-    kind: item.kind, item, caption: captions[item.id] || '',
-    seconds: item.kind === 'photo' ? photoSeconds : item.seconds,
+  const parts = pagesOf(items, captions).map(page => ({
+    ...page, item: page.items[0],
+    seconds: page.kind === 'clip' ? page.items[0].seconds : photoSeconds * PAGE_TIMES[page.items.length],
   }));
-  if (title) parts.unshift({ kind: 'title', item: items[0], title, seconds: TITLE_SECONDS });
+  if (title) parts.unshift({ kind: 'title', items: items.slice(0, 2), title, seconds: TITLE_SECONDS });
+  parts.push({ kind: 'end', items: items.slice(0, 1), seconds: END_SECONDS });
   let start = 0, fadeIn = 0;
   const timeline = parts.map((part, index) => {
     const next = parts[index + 1];
@@ -35,268 +53,230 @@ export function buildTimeline({ items, look, photoSeconds, title, captions = {} 
   return { timeline, duration: timeline.at(-1).end };
 }
 
-// ---------- Text ----------
+// ---------- Pages ----------
 
-const FONT = '"PingFang SC", -apple-system, sans-serif';
-// Splits text into lines that fit. Chinese can break anywhere; English words stay whole.
-function wrap(ctx, text, width) {
-  const lines = [];
-  let line = '';
-  for (const piece of text.match(/[A-Za-z0-9'’.,!?-]+\s*|\s+|./gu) || []) {
-    const punctuation = /^[，。！？、；：,.!?]$/u.test(piece);
-    if (line && !punctuation && ctx.measureText(line + piece).width > width) { lines.push(line.trim()); line = ''; }
-    line += piece;
+const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+// Overshoots a little, then settles.
+const spring = x => { x = Math.min(1, Math.max(0, x)); return 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2; };
+
+// Backgrounds never change within a look, so each is painted once and shared.
+class Page {
+  constructor(entry, look, width, height, background) {
+    Object.assign(this, { entry, look, W: width, H: height, background, art: ART[look.music] });
+    this.canvases = [];
   }
-  if (line.trim()) lines.push(line.trim());
-  return lines;
+  canvas(width, height) {
+    const canvas = makeCanvas(Math.ceil(width), Math.ceil(height));
+    this.canvases.push(canvas);
+    return canvas;
+  }
+  // The background with this page's own decorations and words on top.
+  base(name, draw) {
+    this.back = this.canvas(this.W, this.H);
+    const ctx = this.back.getContext('2d');
+    ctx.drawImage(this.background(name), 0, 0);
+    if (draw) this.with(ctx, draw);
+  }
+  with(ctx, draw) {
+    const size = use(ctx, this.W, this.H);
+    ctx.save(); ctx.scale(size.U, size.U);
+    try { draw(size); } finally { ctx.restore(); }
+  }
+  close() { this.canvases.forEach(freeCanvas); this.canvases = []; }
 }
-// Makes the text smaller until it fits the space.
-function fitText(ctx, text, size, weight, width, maxLines) {
-  for (;; size *= .9) {
-    ctx.font = `${weight} ${Math.round(size)}px ${FONT}`;
-    const lines = wrap(ctx, text, width);
-    if (size < 12 || (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= width * 1.06))) return { lines, size };
-  }
-}
 
-// ---------- Pictures ----------
-
-const ease = x => x * x * (3 - 2 * x);
-
-class Layer {
-  constructor(entry, look, width, height) {
-    Object.assign(this, { entry, look, W: width, H: height, S: Math.min(width, height) });
-    this.small = makeCanvas(Math.round(width / 10), Math.round(height / 10));
-    this.tiny = makeCanvas(Math.round(width / 40), Math.round(height / 40));
+// The opening and the ending.
+class CardPage extends Page {
+  async open() {
+    const { entry, art } = this, thumbs = [];
+    try {
+      // Whole photos, because thumbnails are cut square.
+      for (const item of entry.items) if (item.blob || item.thumb) thumbs.push(await createImageBitmap(item.blob || item.thumb));
+      this.base(entry.kind === 'title' && art.cover ? 'cover' : 'back');
+      this.words = this.canvas(this.W, this.H);
+      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else art.end(thumbs); });
+    } finally { thumbs.forEach(t => t.close()); }
   }
-  // Blur by shrinking and enlarging: canvas "filter" does not work on iPhone.
-  blur(ctx, source, sw, sh) {
-    const { small, tiny, W, H } = this, b = small.getContext('2d');
-    const s = Math.max(small.width / sw, small.height / sh);
-    b.drawImage(source, (small.width - sw * s) / 2, (small.height - sh * s) / 2, sw * s, sh * s);
-    tiny.getContext('2d').drawImage(small, 0, 0, tiny.width, tiny.height);
-    b.drawImage(tiny, 0, 0, small.width, small.height);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(small, 0, 0, W, H);
-    ctx.fillStyle = this.look.shade;
-    ctx.fillRect(0, 0, W, H);
-  }
-  paper(ctx) {
-    const { W, H, S, look } = this, [from, to] = look.back;
-    const colour = ctx.createLinearGradient(0, 0, W * .4, H);
-    colour.addColorStop(0, from); colour.addColorStop(1, to);
-    ctx.fillStyle = colour;
-    ctx.fillRect(0, 0, W, H);
-    if (!look.pattern) return;
-    // Traditional wave pattern in faint gold.
-    const r = S / 12;
-    ctx.save();
-    ctx.strokeStyle = look.line; ctx.globalAlpha = .17; ctx.lineWidth = S * .003;
-    for (let row = 0; row * r / 2 < H + r; row++) {
-      for (let x = row % 2 ? r : 0; x < W + r; x += r * 2) {
-        for (const part of [1, .68, .36]) { ctx.beginPath(); ctx.arc(x, row * r / 2, r * part, Math.PI, 0); ctx.stroke(); }
-      }
-    }
-    ctx.restore();
-  }
-  // A plain background never changes, so it is painted once and reused.
-  background(ctx, source, sw, sh, still) {
-    const paper = this.look.back !== 'blur';
-    if (!paper && !still) { this.blur(ctx, source, sw, sh); return; }
-    if (!this.back) {
-      this.back = makeCanvas(this.W, this.H);
-      const b = this.back.getContext('2d');
-      if (paper) this.paper(b); else this.blur(b, source, sw, sh);
-    }
+  draw(ctx, time) {
+    const { W, H, entry } = this;
     ctx.drawImage(this.back, 0, 0);
+    // The very first picture already shows the title: WeChat uses it as the video's cover.
+    const s = 1.03 - .03 * ease(time / 1.2) + .012 * time / entry.seconds;
+    ctx.drawImage(this.words, W * (1 - s) / 2, H * (1 - s) / 2, W * s, H * s);
   }
-  picture(ctx, source, sw, sh, zoom) {
-    const { W, H, S, look } = this, { frame } = look, fit = Math.min(W / sw, H / sh);
-    const room = sw * fit < W * .98 || sh * fit < H * .98;   // space left around the picture
-    const s = fit * zoom * ({ card: .86, gold: .9 }[frame] || 1), w = sw * s, h = sh * s;
-    const box = (grow, style) => { ctx.fillStyle = style; ctx.fillRect(-w / 2 - grow, -h / 2 - grow, w + grow * 2, h + grow * 2); };
-    ctx.save();
-    ctx.translate(W / 2, H / 2);
-    if (frame === 'card') {
-      ctx.rotate((this.entry.index % 2 ? 1 : -1) * .018);
-      const edge = S * .022;
-      for (const [grow, dark] of [[1.7, .06], [1.4, .08], [1.15, .1]]) { ctx.save(); ctx.translate(0, S * .008); box(edge * grow, `rgba(40,15,0,${dark})`); ctx.restore(); }
-      box(edge, look.line);
-    } else if (frame === 'gold') {
-      box(S * .024, look.line); box(S * .018, '#7d0a10'); box(S * .007, look.line);
-    } else if (frame === 'edge' && room) box(S * .008, look.line);
-    ctx.drawImage(source, -w / 2, -h / 2, w, h);
-    if (frame === 'card') {
-      // iPhone draws the edge of a tilted picture jagged; a thin line in the card's colour covers it.
-      ctx.strokeStyle = look.line; ctx.lineWidth = S * .008;
-      ctx.beginPath(); ctx.rect(-w / 2, -h / 2, w, h); ctx.stroke();
+}
+
+// One to three photos, or a clip, in this look's frames.
+class PhotoPage extends Page {
+  async open() {
+    const { entry, look, art } = this, clip = entry.kind === 'clip';
+    let plan;
+    const sizes = entry.items.map(i => [i.width, i.height]);
+    this.base('back', () => {
+      plan = layout(look.music, sizes, entry.caption, !clip);
+      art.behind?.(plan.rects, plan.taken);
+      plan.caption?.draw(plan.caption.y);
+    });
+    this.cards = [];
+    for (const [k, rect] of plan.rects.entries()) {
+      const image = clip ? null : await createImageBitmap(entry.items[k].blob);
+      try {
+        const U = Math.min(this.W, this.H) / 540, room = 78 + (plan.note ? plan.note.h + 30 : 0);   // space for the frame and its shadow
+        const width = (rect.w + room * 2) * U, height = (rect.h + room * 2) * U;
+        const canvas = this.canvas(width, height), ctx = canvas.getContext('2d');
+        this.with(ctx, () => {
+          ctx.translate(width / U / 2, height / U / 2);
+          ctx.imageSmoothingQuality = 'high';
+          art.card(rect.w, rect.h, () => {
+            // A clip plays behind its frame, through a hole.
+            if (clip) { ctx.save(); ctx.shadowColor = 'transparent'; ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(-rect.w / 2, -rect.h / 2, rect.w, rect.h); ctx.restore(); }
+            else ctx.drawImage(image, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
+          }, k + entry.index, plan.note);
+        });
+        this.cards.push({ canvas, width, height, x: rect.x * U, y: rect.y * U, w: rect.w * U, h: rect.h * U, tilt: rect.tilt });
+      } finally { image?.close(); }
     }
+    if (clip) await this.openClip();
+  }
+  async draw(ctx, time) {
+    const { W, H, entry, look, cards } = this, clip = entry.kind === 'clip';
+    const x = ease(time / entry.seconds), push = clip ? 1 : 1 + look.zoom * (entry.index % 2 ? 1 - x : x);
+    if (clip) await this.nextFrame(time);
+    ctx.save();
+    ctx.translate(W / 2, H / 2); ctx.scale(push, push); ctx.translate(-W / 2, -H / 2);
+    ctx.drawImage(this.back, 0, 0);
+    cards.forEach((card, k) => {
+      // The first photo is already there; the others arrive one by one.
+      const arrive = k ? (time - entry.fadeIn - .15 - (k - 1) * .45) / .55 : 1;
+      if (arrive <= 0) return;
+      const s = k ? .8 + .2 * spring(arrive) : 1;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, arrive * 2.5);
+      ctx.translate(card.x, card.y); ctx.rotate(card.tilt); ctx.scale(s, s);
+      if (clip) ctx.drawImage(this.current.canvas, -card.w / 2 - 1, -card.h / 2 - 1, card.w + 2, card.h + 2);
+      ctx.drawImage(card.canvas, -card.width / 2, -card.height / 2);
+      ctx.restore();
+    });
     ctx.restore();
   }
-  finish(ctx, time) {
-    ctx.fillStyle = this.look.tint;
-    ctx.fillRect(0, 0, this.W, this.H);
-    const { caption, fadeIn, fadeOut, seconds } = this.entry;
-    if (!caption) return;
-    // Captions come after the change and leave before the next one, so two never overlap.
-    const shown = Math.min(1, (time - fadeIn) / .3 + (fadeIn ? 0 : 1), fadeOut ? (seconds - fadeOut - time) / .3 : 1);
-    if (shown <= 0) return;
-    ctx.save(); ctx.globalAlpha = shown; this.caption(ctx, caption); ctx.restore();
-  }
-  // White on a dark band, so it can be read over any picture.
-  caption(ctx, text) {
-    const { W, H, S } = this, { lines, size } = fitText(ctx, text, S * .062, 600, W * .82, 2);
-    const wide = Math.max(...lines.map(l => ctx.measureText(l).width)), step = size * 1.35;
-    const w = wide + size * 1.4, h = step * lines.length + size * .7, y = H - h - S * .05;
-    ctx.fillStyle = 'rgba(20,10,5,.68)';
-    ctx.beginPath(); ctx.roundRect((W - w) / 2, y, w, h, size * .5); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    lines.forEach((l, i) => ctx.fillText(l, W / 2, y + size * .35 + step * (i + .5)));
-  }
-  close() { freeCanvas(this.small); freeCanvas(this.tiny); freeCanvas(this.back); }
-}
-
-class TitleLayer extends Layer {
-  async open() {
-    this.still = makeCanvas(this.W, this.H);
-    const ctx = this.still.getContext('2d'), { thumb } = this.entry.item;
-    if (this.look.back === 'blur' && thumb) {
-      const image = await createImageBitmap(thumb);
-      this.blur(ctx, image, image.width, image.height);
-      image.close();
-      ctx.fillStyle = 'rgba(20,8,0,.25)'; ctx.fillRect(0, 0, this.W, this.H);
-    } else if (this.look.back !== 'blur') this.paper(ctx);
-  }
-  draw(ctx, time) {
-    const { W, H, S, look } = this, { lines, size } = fitText(ctx, this.entry.title, S * .17, 700, W * .8, 2);
-    ctx.drawImage(this.still, 0, 0);
-    const appear = ease(Math.min(1, time / .9)), step = size * 1.3, half = step * lines.length / 2;
-    if (look.frame === 'gold' || look.pattern) {
-      ctx.strokeStyle = look.line; ctx.lineWidth = S * .006;
-      ctx.strokeRect(S * .05, S * .05, W - S * .1, H - S * .1);
-      ctx.lineWidth = S * .002;
-      ctx.strokeRect(S * .068, S * .068, W - S * .136, H - S * .136);
-    }
-    ctx.save();
-    ctx.globalAlpha *= appear;
-    ctx.translate(W / 2, H / 2 + S * .03 * (1 - appear));
-    ctx.fillStyle = look.title;
-    const line = W * .34 * appear;
-    for (const y of [-half - size * .45, half + size * .45]) {
-      ctx.fillRect(-line / 2, y - S * .002, line, S * .004);
-      ctx.save(); ctx.translate(0, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-S * .009, -S * .009, S * .018, S * .018); ctx.restore();
-    }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    lines.forEach((l, i) => ctx.fillText(l, 0, (i + .5) * step - half));
-    ctx.restore();
-  }
-  close() { super.close(); freeCanvas(this.still); }
-}
-
-class PhotoLayer extends Layer {
-  async open() { this.image = await createImageBitmap(this.entry.item.blob); }
-  draw(ctx, time) {
-    const { image, entry } = this, x = ease(Math.min(1, time / entry.seconds));
-    this.background(ctx, image, image.width, image.height, true);
-    this.picture(ctx, image, image.width, image.height, 1 + this.look.zoom * (entry.index % 2 ? 1 - x : x));
-    this.finish(ctx, time);
-  }
-  close() { super.close(); this.image?.close(); }
-}
-
-class ClipLayer extends Layer {
-  async open() {
-    const { item } = this.entry, s = Math.min(1, this.W / item.width, this.H / item.height);
+  async openClip() {
+    const { item } = this.entry, [card] = this.cards;
     this.input = new Input({ source: new BlobSource(item.file), formats: ALL_FORMATS });
-    this.w = Math.max(2, Math.round(item.width * s));
-    this.h = Math.max(2, Math.round(item.height * s));
     // Only two frames are held at a time, so a small pool is safe and saves memory.
-    const sink = new CanvasSink(await this.input.getPrimaryVideoTrack(), { width: this.w, height: this.h, fit: 'fill', poolSize: 3 });
+    const sink = new CanvasSink(await this.input.getPrimaryVideoTrack(), {
+      width: Math.max(2, Math.round(card.w)), height: Math.max(2, Math.round(card.h)), fit: 'fill', poolSize: 3 });
     this.frames = sink.canvases(item.first);
     this.current = (await this.frames.next()).value;
     this.next = (await this.frames.next()).value;
     if (!this.current) throw new Error('clip has no frames');
   }
-  async draw(ctx, time) {
+  async nextFrame(time) {
     while (this.next && this.next.timestamp - this.entry.item.first <= time + 0.001) {
       this.current = this.next;
       this.next = (await this.frames.next()).value;
     }
-    this.background(ctx, this.current.canvas, this.w, this.h, false);
-    this.picture(ctx, this.current.canvas, this.w, this.h, 1);
-    this.finish(ctx, time);
   }
   async close() { super.close(); await this.frames?.return(); this.input?.dispose(); }
 }
 
-// Puts the new picture over the old one, which is already on the canvas. x goes from 0 to 1.
-function transition(ctx, image, move, x) {
-  const { width: W, height: H } = image;
+// Puts the new page over the old one, which is already on the canvas. x goes from 0 to 1.
+function transition(ctx, image, look, x) {
+  const { width: W, height: H } = image, { move } = look, old = ctx.canvas;
+  const part = (left, top, width, height) => { ctx.beginPath(); ctx.rect(left, top, width, height); ctx.clip(); ctx.drawImage(image, 0, 0); };
   ctx.save();
   if (move === 'slide') {
-    ctx.drawImage(ctx.canvas, -W * x, 0);
+    ctx.drawImage(old, -W * x, 0);
     ctx.drawImage(image, W * (1 - x), 0);
   } else if (move === 'rise') {
-    ctx.drawImage(ctx.canvas, 0, -H * x);
+    ctx.drawImage(old, 0, -H * x);
     ctx.drawImage(image, 0, H * (1 - x));
+  } else if (move === 'turn') {
+    // Like a page of an album, folding over to the left.
+    const edge = W * (1 - x);
+    if (edge > 1) ctx.drawImage(old, 0, 0, edge, H);
+    const fold = ctx.createLinearGradient(edge - W * .25, 0, edge, 0);
+    fold.addColorStop(0, 'rgba(60,25,5,0)'); fold.addColorStop(1, `rgba(60,25,5,${.45 * Math.sin(Math.PI * x)})`);
+    ctx.fillStyle = fold; ctx.fillRect(0, 0, edge, H);
+    part(edge, 0, W - edge, H);
+  } else if (move === 'doors') {
+    const half = Math.round(W / 2), open = half * x;
+    ctx.drawImage(old, 0, 0, half, H, -open, 0, half, H);
+    ctx.drawImage(old, half, 0, W - half, H, half + open, 0, W - half, H);
+    part(half - open, 0, open * 2, H);
   } else if (move === 'wipe') {
     const edge = W * 1.2 * x;
     // A soft edge, made of thin strips that get lighter.
     for (let i = 0; i < 12; i++) {
       ctx.save(); ctx.globalAlpha = 1 - (i + .5) / 12;
-      ctx.beginPath(); ctx.rect(edge - W * .2 + W * .2 * i / 12, 0, W * .2 / 12 + 1, H); ctx.clip();
-      ctx.drawImage(image, 0, 0); ctx.restore();
+      part(edge - W * .2 + W * .2 * i / 12, 0, W * .2 / 12 + 1, H); ctx.restore();
     }
-    ctx.beginPath(); ctx.rect(0, 0, Math.max(0, edge - W * .2), H); ctx.clip();
-    ctx.drawImage(image, 0, 0);
+    part(0, 0, Math.max(0, edge - W * .2), H);
   } else if (move === 'circle') {
     ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.hypot(W, H) / 2 * x + 1, 0, Math.PI * 2); ctx.clip();
     ctx.drawImage(image, 0, 0);
   } else {
-    ctx.globalAlpha = x;
-    const s = move === 'zoom' ? 1.18 - .18 * x : 1;
-    ctx.drawImage(image, W * (1 - s) / 2, H * (1 - s) / 2, W * s, H * s);
+    // Through a plain colour, so words on two pages never mix.
+    if (x >= .5) ctx.drawImage(image, 0, 0);
+    ctx.globalAlpha = x < .5 ? x * 2 : 2 - x * 2; ctx.fillStyle = look.through; ctx.fillRect(0, 0, W, H);
   }
   ctx.restore();
 }
-
-const LAYERS = { title: TitleLayer, photo: PhotoLayer, clip: ClipLayer };
 
 // Paints the album at a moment in time. Times must only move forward.
 export class Painter {
   constructor(canvas, timeline, look) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
-    this.timeline = timeline; this.look = look; this.layers = new Map();
+    this.timeline = timeline; this.look = look; this.pages = new Map(); this.backgrounds = new Map();
   }
-  async layer(entry) {
-    if (!this.layers.has(entry)) {
-      const layer = new LAYERS[entry.kind](entry, this.look, this.canvas.width, this.canvas.height);
-      this.layers.set(entry, layer);
-      await layer.open();
+  background(name) {
+    if (!this.backgrounds.has(name)) {
+      const { width, height } = this.canvas, canvas = makeCanvas(width, height), ctx = canvas.getContext('2d');
+      const { U } = use(ctx, width, height);
+      ctx.scale(U, U); ART[this.look.music][name]();
+      this.backgrounds.set(name, canvas);
     }
-    return this.layers.get(entry);
+    return this.backgrounds.get(name);
+  }
+  // Starts getting a page ready, or waits for it.
+  page(entry) {
+    if (!this.pages.has(entry)) {
+      const page = new (entry.kind === 'title' || entry.kind === 'end' ? CardPage : PhotoPage)(entry, this.look, this.canvas.width, this.canvas.height, name => this.background(name));
+      const ready = page.open().then(() => page);
+      ready.catch(() => {});   // reported when the page is needed
+      this.pages.set(entry, { page, ready });
+    }
+    return this.pages.get(entry).ready;
   }
   async paint(time) {
     const last = this.timeline.at(-1);
-    for (const [entry, layer] of this.layers) {
-      if (time >= entry.end && entry !== last) { this.layers.delete(entry); await layer.close(); }
+    for (const [entry, { page }] of this.pages) {
+      if (time >= entry.end && entry !== last) { this.pages.delete(entry); await page.close(); }
     }
     const visible = this.timeline.filter(e => time >= e.start && time < e.end);
     if (!visible.length) visible.push(last);
     for (const entry of visible) {
-      const layer = await this.layer(entry), local = time - entry.start;
+      const page = await this.page(entry), local = time - entry.start;
       if (local < entry.fadeIn) {
         this.spare ??= makeCanvas(this.canvas.width, this.canvas.height);
-        await layer.draw(this.spare.getContext('2d'), local);
-        transition(this.ctx, this.spare, this.look.move, ease(local / entry.fadeIn));
+        await page.draw(this.spare.getContext('2d'), local);
+        transition(this.ctx, this.spare, this.look, ease(local / entry.fadeIn));
       } else {
-        await layer.draw(this.ctx, local);
+        await page.draw(this.ctx, local);
       }
     }
+    // Get the next page ready early, so the preview does not stop for it.
+    const next = this.timeline[visible.at(-1).index + 1];
+    if (next && next.start - time < 1.2) this.page(next);
+  }
+  // Waits for pages that are being got ready, so playing starts smoothly.
+  async settle() {
+    this.spare ??= makeCanvas(this.canvas.width, this.canvas.height);
+    await Promise.all([...this.pages.values()].map(p => p.ready.catch(() => {})));
   }
   async close() {
-    for (const layer of this.layers.values()) { try { await layer.close(); } catch { /* already closed */ } }
-    this.layers.clear();
+    for (const { page, ready } of this.pages.values()) { try { await ready.catch(() => {}); await page.close(); } catch { /* already closed */ } }
+    this.pages.clear();
+    this.backgrounds.forEach(freeCanvas); this.backgrounds.clear();
     freeCanvas(this.spare);
   }
 }
@@ -386,6 +366,7 @@ export class Preview {
     try {
       this.sound = this.audio?.state === 'running';
       await painter.paint(0);
+      await painter.settle();
       let ready = 0;
       const schedule = async () => {
         const to = Math.min(duration, ready + CHUNK), buffer = await mixer.chunk(ready, to);

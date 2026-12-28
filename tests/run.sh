@@ -1,8 +1,9 @@
 #!/bin/zsh
 # Tests the app in Safari on a booted iPhone simulator, from a temporary copy.
-# Usage: tests/run.sh <simulator id>. Exits non-zero unless every check passes.
+# Usage: tests/run.sh <simulator id> [big].  "big" makes one very large album instead.
+# Exits non-zero unless every check passes.
 set -u
-ROOT=${0:A:h:h}; SIM=${1:?simulator id}; PORT=8767; T=$(mktemp -d)
+ROOT=${0:A:h:h}; SIM=${1:?simulator id}; PART=${2:-flow}; PORT=8767; T=$(mktemp -d)
 cp -R $ROOT/docs/. $T/; cp $ROOT/tests/app-test.js $T/
 python3 - $T <<'P'
 import sys
@@ -15,11 +16,12 @@ await new Promise(r => { const q = indexedDB.deleteDatabase('video-album'); q.on
 location.replace('test.html?part=flow')</script>''')
 P
 python3 -m http.server $PORT --bind 127.0.0.1 --directory $T > $T/log 2>&1 & SERVER=$!
+sed -i '' "s/part=flow/part=$PART/" $T/clear.html
 trap "kill $SERVER; rm -rf $T" EXIT
 for i in $(seq 30); do curl -s -o /dev/null localhost:$PORT/ && break; sleep .1; done
 xcrun simctl terminate $SIM com.apple.mobilesafari 2>/dev/null
 xcrun simctl openurl $SIM "http://localhost:$PORT/clear.html"
-for i in $(seq 210); do grep -qE 'log\?(end|FAIL)' $T/log && break; sleep .5; done
+for i in $(seq $([ $PART = big ] && echo 800 || echo 230)); do grep -qE 'log\?(end|FAIL)' $T/log && break; sleep .5; done
 python3 - $T/log <<'P'
 import re, sys, urllib.parse
 lines = [urllib.parse.unquote(m) for m in re.findall(r'log\?(\S+)', open(sys.argv[1]).read())]

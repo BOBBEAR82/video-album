@@ -51,10 +51,28 @@ async function sync(blob) {
   return { flashes, beeps };
 }
 
+// The biggest album she is likely to make: 30 large photos and three 30-second clips.
+async function big() {
+  const photos = []; for (let i = 0; i < 30; i++) photos.push(await photo(i + 1, i % 3 ? 4032 : 3024, i % 3 ? 3024 : 4032));
+  const one = await clip(30), files = [];
+  photos.forEach((p, i) => { files.push(p); if (i % 10 === 9) files.push(new File([one], `clip${i}.mp4`, { type: 'video/mp4' })); });
+  let t = performance.now(); chosen = files; $('new').click();
+  await until(() => screen() === 'album', 90);
+  await check(screen() === 'album', 'big album opens', `${((performance.now() - t) / 1000).toFixed(1)}s ${message()}`);
+  await wait(9000);
+  t = performance.now(); $('make').click(); await wait(300); await until(() => screen() !== 'making', 240);
+  const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 8);
+  await check(screen() === 'done' && video?.duration > 150, 'big video made', `${((performance.now() - t) / 1000).toFixed(1)}s for ${video?.duration.toFixed(1)}s of video ${message()}`);
+  document.querySelector('#done .back')?.click(); await wait(300); if (screen() === 'album') { document.querySelector('#album .back').click(); await wait(500); }
+  const r = await report(); await check(r.make?.videoSeconds > 150, 'big album report', JSON.stringify([r.make, r.preview]));
+  await send('end');
+}
+
 async function main() {
   await until(() => $('offline').classList.contains('ok'), 15);
   await check($('offline').textContent === '可以离线使用了', 'offline files verified');
   await check(!$('new').hidden && screen() === 'home', 'home opens');
+  if (part === 'big') { await big(); return; }
   if (part === 'flow') {
     const p = [await photo(1, 900, 1200), await photo(2, 1200, 900), await photo(3, 900, 1200)], c = await clip(5);
     let t = performance.now();
@@ -84,7 +102,8 @@ async function main() {
     await check(screen() === 'done', 'video made', `${((performance.now() - t) / 1000).toFixed(1)}s ${message()}`);
     const video = document.querySelector('#player video');
     await until(() => video.readyState >= 1, 5);
-    await check(Math.abs(video.duration - 14) < 0.2, 'finished video length', video.duration);
+    // photo 4 + clip 5 + page of two photos 6 + ending 3.2, minus 3 changes of 1
+    await check(Math.abs(video.duration - 15.2) < 0.2, 'finished video length', video.duration);
     const s = await sync(await (await fetch(video.src)).blob());
     // The clip plays from 3 to 8 seconds. Outside it, white numbers on the photos look like flashes.
     s.flashes = s.flashes.filter(t => t >= 3 && t < 8);
@@ -137,8 +156,8 @@ async function main() {
     await tap('toShape'); $('shapes').children[2].click(); await wait(60);
     $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
     const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
-    // title 3.4 + 3 photos of 4.48 + clip 5, minus 4 changes of 0.8
-    await check(Math.abs(video?.duration - 18.64) < .2 && video.videoWidth === 1080 && video.videoHeight === 1920, 'video uses every choice', `${video?.duration} ${video?.videoWidth}x${video?.videoHeight} ${message()}`);
+    // title 3.4 + photo 4.48 + clip 5 + page of two photos 6.72 + ending 3.2, minus 4 changes of 0.8
+    await check(Math.abs(video?.duration - 19.6) < .2 && video.videoWidth === 1080 && video.videoHeight === 1920, 'video uses every choice', `${video?.duration} ${video?.videoWidth}x${video?.videoHeight} ${message()}`);
     await wait(700); location.search = '?part=reopen';
   } else if (part === 'reopen') {
     await until(() => $('albums').children.length, 5);

@@ -43,7 +43,7 @@ A personal iPhone web app that turns photos and video clips into a video album w
 - By default, pick the ratio that best matches her photos. She can change it.
 - Low-resolution and scanned photos get gentler zooming, so they do not look blurry.
 - Test WeChat's length and size limits on her phone before setting the default quality.
-- When a photo does not match the ratio, avoid cutting off faces: fit it over a blurred background by default.
+- Never cut off photos: show each one whole, inside the look's frame.
 - Photo duration depends on theme: about 3 seconds for lively, 4 seconds for calm.
 - Length choice: 短 / 中 / 长 (short, medium, long), with medium as the default. It changes how long each photo shows, within a comfortable range. It never drops photos or cuts clips without asking.
 - The preview plays live on screen, without generating the full video first.
@@ -87,6 +87,15 @@ One tap sets transitions, pacing, colour, title style and default music.
 | Travel | 旅行 | Open, gentle movement |
 | Festivals | 节日团圆 | Festive reds and golds, joyful |
 
+Approved designs (drawn by code in `docs/js/art.js`), three looks per theme:
+
+- 家庭聚会: old photo album, photo wall at home, flowers.
+- 朋友相聚: instant photos, colour collage, retro film.
+- 旅行: postcards, map journal, mountains at dawn.
+- 节日团圆: red lanterns, 福 paper-cut, fireworks and scroll.
+
+Some pages show two or three photos. Clips, and photos with captions, get their own page. Every album ends with a short closing screen.
+
 ## Design for her
 
 - Body text at least 20px; main buttons at least 60px high. Layouts must still work with larger text.
@@ -122,7 +131,7 @@ One tap sets transitions, pacing, colour, title style and default music.
 
 1. **Proof first:** on a real iPhone, make a video from 3 photos, 1 clip and 1 track, then save it to Photos in airplane mode. Do not build further until this works. Result: passed on my iPhone from the Home Screen icon; not yet run on hers.
 2. Full main flow with one theme, including the instant preview. Built in `docs/` with 家庭聚会; passed on my iPhone. Saved albums and the limit of five came with it.
-3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice. Built with three looks per theme and generated placeholder tunes; passed in the simulator, not yet run on a real iPhone.
+3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice. Built with generated placeholder tunes; the choices work on my iPhone. The 12 approved designs passed in the simulator, not yet run on a real iPhone.
 4. Reordering, photo edits and clip trimming.
 5. Auto-save and recent albums.
 6. Full music library.
@@ -162,7 +171,7 @@ Never add: social feeds, ads, subscriptions or accounts.
 
 ## Working rules for Claude Code
 
-- After changing anything in `docs/`, run `tools/build_precache.py`, then `tests/run.sh <simulator id>`. Publish only if it ends with ALL PASSED.
+- After changing anything in `docs/`, run `tools/build_precache.py`, then `tests/run.sh <simulator id>`. After changing drawing or memory use, also run it with `big`. Publish only if it ends with ALL PASSED.
 - Tell me early if something is not feasible on iPhone, and offer a simpler option.
 - Ask before adding a dependency or expanding scope.
 - Never commit family photos or videos; the repository is public. Keep personal details in `CLAUDE.local.md`.

@@ -1,6 +1,6 @@
-import { DEFAULT_THEME, SIZES, THEMES, bestRatio } from './themes.js';
+import { DEFAULT_THEME, LENGTHS, SHAPES, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
 import { importFile, keyOf } from './media.js';
-import { Preview, inspect, makeVideo } from './movie.js';
+import { Preview, buildTimeline, inspect, makeVideo } from './movie.js';
 import { setUpOffline } from './offline.js';
 import * as store from './store.js';
 
@@ -60,7 +60,16 @@ async function soundReady() {
 
 // ---------- Album ----------
 
-let album = null;      // { id, created, theme, items }
+// { id, created, items, theme, look, shape, length, title, captions }
+// shape is null while it follows her photos. captions maps a photo's id to its text.
+let album = null;
+const fresh = () => ({ theme: DEFAULT_THEME, look: 0, shape: null, length: 'medium', title: '', captions: {} });
+const lookOf = a => THEMES[a.theme].looks[a.look];
+const shapeOf = a => a.shape || bestShape(a.items);
+// Everything the drawing code needs.
+const plan = a => ({ items: a.items, look: lookOf(a), photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, captions: a.captions });
+// Two albums with the same stamp make exactly the same video.
+const stampOf = a => JSON.stringify([a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.items.map(i => [i.id, a.captions[i.id] || ''])]);
 let removed = null;    // the last item taken out, for undo
 let saving = Promise.resolve(), saveFailed = false;
 // Shown on the next screen that can show a message, so it is never missed.
@@ -71,7 +80,8 @@ function warnSave() {
 }
 
 const recordOf = a => ({
-  id: a.id, created: a.created, updated: Date.now(), theme: a.theme,
+  id: a.id, created: a.created, updated: Date.now(),
+  theme: a.theme, look: a.look, shape: a.shape, length: a.length, title: a.title, captions: { ...a.captions },
   order: a.items.map(i => i.id), thumb: a.items[0]?.thumb,
   photos: a.items.filter(i => i.kind === 'photo').length,
 });
@@ -101,7 +111,7 @@ async function goHome() {
   stopPreview();
   // An album with nothing left in it has nothing to keep.
   if (album && !album.items.length) { const empty = recordOf(album); await save(() => store.deleteAlbum(empty)); }
-  album = null; removed = null;
+  album = null; removed = null; before = null;
   show('home');
   await drawHome();
 }
@@ -116,7 +126,7 @@ async function drawHome() {
   $('albums').replaceChildren(...albums.map(record => {
     const row = document.createElement('li'), open = document.createElement('button'), del = document.createElement('button');
     const day = new Date(record.created), text = document.createElement('span');
-    text.textContent = `${day.getMonth() + 1}月${day.getDate()}日`;
+    text.textContent = record.title || `${day.getMonth() + 1}月${day.getDate()}日`;
     const count = document.createElement('span');
     count.textContent = countText(record.photos, record.order.length - record.photos);
     open.className = 'open';
@@ -148,7 +158,13 @@ async function openAlbum(record) {
   try {
     const items = await store.loadItems(record.order);
     if (!items.length) throw new Error('album has no items');
-    album = { id: record.id, created: record.created, theme: THEMES[record.theme] ? record.theme : DEFAULT_THEME, items };
+    album = { ...fresh(), id: record.id, created: record.created, items };
+    // Only take over choices this version knows.
+    if (THEMES[record.theme]) { album.theme = record.theme; if (THEMES[record.theme].looks[record.look]) album.look = record.look; }
+    if (SHAPES[record.shape]) album.shape = record.shape;
+    if (LENGTHS[record.length]) album.length = record.length;
+    album.title = record.title || ''; album.captions = { ...record.captions };
+    before = null;
     goAlbum();
     if (items.length < record.order.length) say('有几张照片没有找到，其他的都在。');
   } catch (error) {
@@ -181,7 +197,7 @@ $('pick').addEventListener('change', async event => {
   if (!files.length || importing) return;
   importing = true;
   const isNew = pickFor === 'new', started = performance.now();
-  const target = isNew ? { id: crypto.randomUUID(), created: Date.now(), theme: DEFAULT_THEME, items: [] } : album;
+  const target = isNew ? { id: crypto.randomUUID(), created: Date.now(), ...fresh(), items: [] } : album;
   const failed = [];
   let repeated = 0;
   stopPreview();
@@ -206,7 +222,7 @@ $('pick').addEventListener('change', async event => {
   if (failed.length) problems.push(`有 ${failed.length} 个打不开。${ICLOUD}`);
   if (!target.items.length) { album = null; await drawHome(); show('home'); say(problems.join('')); return; }
   album = target;
-  if (!isNew) await dropOldVideo(album.id);
+  if (isNew) before = null;
   if (isNew) goAlbum();
   else { goPhotos(); if (repeated) problems.push(`有 ${repeated} 个已经选过，没有重复添加。`); }
   if (problems.length) say(problems.join(''));
@@ -215,27 +231,31 @@ $('pick').addEventListener('change', async event => {
 // ---------- Preview ----------
 
 let preview = null;
-function stopPreview() { preview?.stop(); preview = null; }
+function stopPreview() {
+  if (!preview) return;
+  const smooth = preview.smoothness();
+  if (smooth) { report.preview = { state: preview.state, sound: !!preview.sound, ...smooth }; keepLog(); }
+  preview.stop(); preview = null;
+}
 
 const PLAY_TEXT = { playing: '暂停', paused: '播放', ended: '再看一遍', failed: '再看一遍', new: '播放' };
 function goAlbum() {
   show('album');
-  $('finished').hidden = finished?.albumId !== album.id;
+  drawChoices();
   startPreview();
   warnSave();
 }
 async function startPreview() {
   stopPreview();
-  const [w, h] = SIZES[bestRatio(album.items)], stage = $('stage'), token = album;
+  const [w, h] = SHAPES[shapeOf(album)].size, stage = $('stage'), token = album;
   // Half size is sharp enough on her screen and keeps the preview smooth.
   stage.width = w / 2; stage.height = h / 2;
   const sound = await soundReady();
   if (screenName !== 'album' || album !== token) return;
   stopPreview();
-  const mine = preview = new Preview(stage, album.items, THEMES[album.theme], sound ? audio : null, state => {
+  const mine = preview = new Preview(stage, plan(album), sound ? audio : null, state => {
     if (preview !== mine) return;
     $('play').textContent = state === 'playing' && !mine.sound ? '打开声音' : PLAY_TEXT[state];
-    report.preview = `${state} sound=${!!mine.sound} frames=${mine.frames}`;
     if (state === 'failed') { note(mine.error); say('预览放不出来。可以再试一次，或者直接制作视频。'); }
   });
   $('play').textContent = PLAY_TEXT.new;
@@ -248,6 +268,84 @@ $('play').onclick = () => {
   else startPreview();
 };
 $('edit').onclick = () => { stopPreview(); goPhotos(); };
+
+// ---------- Style, title, length and shape: every one is optional ----------
+
+let before = null;   // the style she had before the last change: { theme, look }
+const labelled = (button, name, value) => {
+  const small = document.createElement('small');
+  small.textContent = value;
+  button.replaceChildren(name, small);
+};
+function drawChoices() {
+  const { label, looks } = THEMES[album.theme];
+  $('lookText').textContent = `${label}，第 ${album.look + 1} 种样子，共 ${looks.length} 种。`;
+  $('lastLook').hidden = !before;
+  $('finished').hidden = finished?.stamp !== stampOf(album);
+  labelled($('toTheme'), '主题', label);
+  labelled($('toTitle'), '标题', album.title || '没有');
+  labelled($('toLength'), '长短', LENGTHS[album.length].label);
+  labelled($('toShape'), '形状', SHAPES[shapeOf(album)].label);
+}
+function setStyle(theme, look) {
+  const now = { theme: album.theme, look: album.look };
+  if (now.theme === theme && now.look === look) return;
+  before = now;
+  Object.assign(album, { theme, look });
+}
+// Applies a choice, saves it, and shows it straight away.
+function choice(values) { Object.assign(album, values); saveAlbum(); goAlbum(); }
+
+$('nextLook').onclick = () => { unlockSound(); setStyle(album.theme, (album.look + 1) % THEMES[album.theme].looks.length); choice({}); };
+$('lastLook').onclick = () => { unlockSound(); const { theme, look } = before; setStyle(theme, look); choice({}); };
+
+function options(box, list, current, pick) {
+  $(box).replaceChildren(...list.map(({ value, label, detail, extra, wide }) => {
+    const button = document.createElement('button');
+    button.className = wide ? 'option wide' : 'option';
+    button.setAttribute('aria-pressed', value === current);
+    if (extra) button.append(extra);
+    button.append(label);
+    if (detail) { const small = document.createElement('small'); small.textContent = detail; button.append(small); }
+    button.onclick = () => { unlockSound(); pick(value); };
+    return button;
+  }));
+}
+$('toTheme').onclick = () => {
+  stopPreview(); show('theme');
+  options('themes', Object.entries(THEMES).map(([value, t]) => ({ value, label: t.label })), album.theme,
+    theme => { if (theme !== album.theme) setStyle(theme, 0); choice({}); });
+};
+$('toTitle').onclick = () => {
+  stopPreview(); show('title');
+  options('titles', [...TITLES.map(t => ({ value: t, label: t })), { value: '', label: '不要标题' }], album.title, title => choice({ title }));
+  $('titleInput').value = TITLES.includes(album.title) ? '' : album.title;
+};
+$('titleUse').onclick = () => {
+  unlockSound();
+  const title = $('titleInput').value.trim();
+  if (title) choice({ title }); else say('请先写几个字，或者点上面的标题。');
+};
+$('toLength').onclick = () => {
+  stopPreview(); show('length');
+  options('lengths', Object.entries(LENGTHS).map(([value, l]) => {
+    const { duration } = buildTimeline(plan({ ...album, length: value })), minutes = Math.floor(duration / 60), seconds = Math.round(duration % 60);
+    return { value, label: l.label, detail: `大约${minutes ? ` ${minutes} 分` : ''} ${seconds} 秒` };
+  }), album.length, length => choice({ length }));
+};
+$('toShape').onclick = () => {
+  stopPreview(); show('shape');
+  const list = Object.entries(SHAPES).map(([value, s]) => {
+    const extra = document.createElement('i');
+    extra.style.aspectRatio = value.replace(':', ' / ');
+    if (s.size[0] > s.size[1]) extra.style.height = value === '16:9' ? '64px' : '80px';
+    return { value, label: s.label, detail: value, extra };
+  });
+  options('shapes', [...list, { value: null, label: '按照片自动选', wide: true }], album.shape, shape => choice({ shape }));
+};
+for (const id of ['titleInput', 'captionInput']) {
+  $(id).onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) $(id === 'titleInput' ? 'titleUse' : 'captionUse').click(); };
+}
 
 // ---------- Changing photos ----------
 
@@ -270,13 +368,35 @@ function drawChosen() {
       $('undo').hidden = false;
       $('undo').scrollIntoView({ block: 'center' });
     };
-    row.append(thumb(item.thumb, chosenUrls), label, button);
+    const words = document.createElement('p'), write = document.createElement('button');
+    words.className = 'written'; words.textContent = album.captions[item.id] || '';
+    write.className = 'second'; write.textContent = album.captions[item.id] ? '改文字' : '写文字';
+    write.setAttribute('aria-label', `给${label.textContent}${write.textContent}`);
+    write.onclick = () => goCaption(item);
+    row.append(thumb(item.thumb, chosenUrls), label, words, write, button);
     return row;
   }));
 }
 function changed(storeItem) {
-  say(''); drawChosen(); dropOldVideo(album.id); saveAlbum(); save(storeItem);
+  say(''); drawChosen(); saveAlbum(); save(storeItem);
 }
+let captionItem = null, captionUrls = [];
+function goCaption(item) {
+  captionItem = item;
+  show('caption');
+  captionUrls.forEach(url => URL.revokeObjectURL(url));
+  captionUrls = [];
+  $('captionPicture').replaceChildren(thumb(item.thumb, captionUrls));
+  $('captionInput').value = album.captions[item.id] || '';
+  $('captionClear').hidden = !album.captions[item.id];
+}
+function setCaption(text) {
+  if (text) album.captions[captionItem.id] = text; else delete album.captions[captionItem.id];
+  saveAlbum(); goPhotos();
+  $('chosen').children[album.items.indexOf(captionItem)]?.scrollIntoView({ block: 'center' });
+}
+$('captionUse').onclick = () => setCaption($('captionInput').value.trim());
+$('captionClear').onclick = () => setCaption('');
 $('undo').onclick = () => {
   if (!removed) return;
   const { item, index } = removed;
@@ -294,7 +414,7 @@ $('photosDone').onclick = () => { unlockSound(); leavePhotos(); };
 
 // ---------- Making the video ----------
 
-let job = null, lock = null, finished = null;   // finished: { albumId, blob, poster }
+let job = null, lock = null, finished = null;   // finished: { albumId, stamp, blob, poster }
 async function keepAwake() {
   try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
 }
@@ -302,7 +422,7 @@ $('make').onclick = async () => {
   if (job) return;
   stopPreview();
   const mine = job = { abort: new AbortController(), leftApp: false, last: Date.now() }, target = album;
-  const [w, h] = SIZES[bestRatio(target.items)], canvas = $('work'), started = performance.now();
+  const [w, h] = SHAPES[shapeOf(target)].size, stamp = stampOf(target), canvas = $('work'), started = performance.now();
   canvas.width = w; canvas.height = h;
   let poster = '', watch = 0;
   const progress = value => {
@@ -323,16 +443,17 @@ $('make').onclick = async () => {
       }, 1000);
       mine.abort.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')));
     });
-    const blob = await Promise.race([makeVideo(target.items, THEMES[target.theme], canvas, progress, mine.abort.signal), stuck]);
-    report.make = { seconds: +((performance.now() - started) / 1000).toFixed(1), leftApp: mine.leftApp, ...await inspect(blob) };
-    finished = { albumId: target.id, blob, poster };
+    const blob = await Promise.race([makeVideo(plan(target), canvas, progress, mine.abort.signal), stuck]);
+    report.make = { online: navigator.onLine, theme: `${target.theme}-${target.look + 1}`, photos: target.items.filter(i => i.kind === 'photo').length, clips: target.items.filter(i => i.kind === 'clip').length, seconds: +((performance.now() - started) / 1000).toFixed(1), leftApp: mine.leftApp, ...await inspect(blob) };
+    finished = { albumId: target.id, stamp, blob, poster };
+    keepLog();
     const video = finished;
     save(() => store.setOther('video', video));
     goDone();
   } catch (error) {
     const cancelled = error.name === 'AbortError';
     mine.abort.abort();
-    if (!cancelled) { note(error); report.make = { failed: `${error.name}: ${error.message}`, leftApp: mine.leftApp }; }
+    if (!cancelled) { note(error); report.make = { failed: `${error.name}: ${error.message}`, leftApp: mine.leftApp }; keepLog(); }
     goAlbum();
     if (!cancelled) say(mine.leftApp ? '刚才离开了画面，视频没有做完。请再点一次“制作视频”。' : '视频没有做成。请再点一次“制作视频”。');
   } finally {
@@ -374,7 +495,7 @@ $('save').onclick = async () => {
   try {
     if (navigator.canShare?.({ files: [videoFile] })) {
       await navigator.share({ files: [videoFile] });
-      report.share = 'completed';
+      report.share = 'completed'; keepLog();
       say('好了。请到“照片”里看看。', true);
     } else {
       const link = document.createElement('a');
@@ -392,12 +513,17 @@ $('save').onclick = async () => {
 
 $('new').onclick = () => choose('new');
 $('add').onclick = () => choose('add');
-const back = { album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
+const back = { theme: () => goAlbum(), title: () => goAlbum(), length: () => goAlbum(), shape: () => goAlbum(), caption: () => goPhotos(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
 function leavePhotosOrHome() { if (album.items.length) goAlbum(); else goHome(); }
 for (const button of document.querySelectorAll('.back')) button.onclick = () => { unlockSound(); back[screenName](); };
 
 // ---------- Checking this phone ----------
 
+// Remembers the last results, so the report still has them after the app is closed.
+function keepLog() {
+  const { make, share, preview: smooth, media, importSeconds } = report;
+  store.setOther('log', { make, share, preview: smooth, media, importSeconds }).catch(() => {});
+}
 async function drawReport() {
   report.browser = navigator.userAgent;
   report.homeScreen = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -432,6 +558,8 @@ navigator.storage?.persist?.().catch(() => {});
     const saved = await store.getOther('video');
     // Only use it if nothing newer was made while loading.
     if (saved && !finished) finished = saved;
+    const log = await store.getOther('log');
+    if (log) for (const [key, value] of Object.entries(log)) if (value !== undefined) report[key] ??= value;
   } catch (error) { note(error); }
   if (screenName === 'home') await drawHome();
 })();

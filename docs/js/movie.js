@@ -13,18 +13,50 @@ const breathe = () => new Promise(resolve => setTimeout(resolve));
 
 // ---------- Timeline ----------
 
-export function buildTimeline(items, theme) {
-  const length = item => item.kind === 'photo' ? theme.photoSeconds : item.seconds;
-  let start = 0;
-  const timeline = items.map((item, i) => {
-    const seconds = length(item), next = items[i + 1];
-    // Very short clips get a shorter fade, so fades never overlap each other.
-    const fadeOut = next ? Math.min(theme.fade, seconds / 2, length(next) / 2) : 0;
-    const entry = { item, index: i, seconds, start, end: start + seconds, fadeOut };
+const TITLE_SECONDS = 3.4;
+
+// An album is { items, look, photoSeconds, title, captions }.
+export function buildTimeline({ items, look, photoSeconds, title, captions = {} }) {
+  const parts = items.map(item => ({
+    kind: item.kind, item, caption: captions[item.id] || '',
+    seconds: item.kind === 'photo' ? photoSeconds : item.seconds,
+  }));
+  if (title) parts.unshift({ kind: 'title', item: items[0], title, seconds: TITLE_SECONDS });
+  let start = 0, fadeIn = 0;
+  const timeline = parts.map((part, index) => {
+    const next = parts[index + 1];
+    // Very short clips get a shorter transition, so transitions never overlap each other.
+    const fadeOut = next ? Math.min(look.fade, part.seconds / 2, next.seconds / 2) : 0;
+    const entry = { ...part, index, start, end: start + part.seconds, fadeIn, fadeOut };
+    fadeIn = fadeOut;
     start = entry.end - fadeOut;
     return entry;
   });
   return { timeline, duration: timeline.at(-1).end };
+}
+
+// ---------- Text ----------
+
+const FONT = '"PingFang SC", -apple-system, sans-serif';
+// Splits text into lines that fit. Chinese can break anywhere; English words stay whole.
+function wrap(ctx, text, width) {
+  const lines = [];
+  let line = '';
+  for (const piece of text.match(/[A-Za-z0-9'’.,!?-]+\s*|\s+|./gu) || []) {
+    const punctuation = /^[，。！？、；：,.!?]$/u.test(piece);
+    if (line && !punctuation && ctx.measureText(line + piece).width > width) { lines.push(line.trim()); line = ''; }
+    line += piece;
+  }
+  if (line.trim()) lines.push(line.trim());
+  return lines;
+}
+// Makes the text smaller until it fits the space.
+function fitText(ctx, text, size, weight, width, maxLines) {
+  for (;; size *= .9) {
+    ctx.font = `${weight} ${Math.round(size)}px ${FONT}`;
+    const lines = wrap(ctx, text, width);
+    if (size < 12 || (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= width * 1.06))) return { lines, size };
+  }
 }
 
 // ---------- Pictures ----------
@@ -32,13 +64,13 @@ export function buildTimeline(items, theme) {
 const ease = x => x * x * (3 - 2 * x);
 
 class Layer {
-  constructor(entry, theme, width, height) {
-    Object.assign(this, { entry, theme, W: width, H: height });
+  constructor(entry, look, width, height) {
+    Object.assign(this, { entry, look, W: width, H: height, S: Math.min(width, height) });
     this.small = makeCanvas(Math.round(width / 10), Math.round(height / 10));
     this.tiny = makeCanvas(Math.round(width / 40), Math.round(height / 40));
   }
   // Blur by shrinking and enlarging: canvas "filter" does not work on iPhone.
-  background(ctx, source, sw, sh) {
+  blur(ctx, source, sw, sh) {
     const { small, tiny, W, H } = this, b = small.getContext('2d');
     const s = Math.max(small.width / sw, small.height / sh);
     b.drawImage(source, (small.width - sw * s) / 2, (small.height - sh * s) / 2, sw * s, sh * s);
@@ -46,37 +78,130 @@ class Layer {
     b.drawImage(tiny, 0, 0, small.width, small.height);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(small, 0, 0, W, H);
-    ctx.fillStyle = this.theme.shade;
+    ctx.fillStyle = this.look.shade;
     ctx.fillRect(0, 0, W, H);
   }
-  picture(ctx, source, sw, sh, zoom) {
-    const { W, H } = this, fit = Math.min(W / sw, H / sh), s = fit * zoom;
-    const w = sw * s, h = sh * s, x = (W - w) / 2, y = (H - h) / 2;
-    // A photo that leaves room around it gets a paper-like edge.
-    if (sw * fit < W * 0.98 || sh * fit < H * 0.98) {
-      const edge = Math.min(W, H) * 0.008;
-      ctx.fillStyle = this.theme.border;
-      ctx.fillRect(x - edge, y - edge, w + edge * 2, h + edge * 2);
+  paper(ctx) {
+    const { W, H, S, look } = this, [from, to] = look.back;
+    const colour = ctx.createLinearGradient(0, 0, W * .4, H);
+    colour.addColorStop(0, from); colour.addColorStop(1, to);
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, 0, W, H);
+    if (!look.pattern) return;
+    // Traditional wave pattern in faint gold.
+    const r = S / 12;
+    ctx.save();
+    ctx.strokeStyle = look.line; ctx.globalAlpha = .17; ctx.lineWidth = S * .003;
+    for (let row = 0; row * r / 2 < H + r; row++) {
+      for (let x = row % 2 ? r : 0; x < W + r; x += r * 2) {
+        for (const part of [1, .68, .36]) { ctx.beginPath(); ctx.arc(x, row * r / 2, r * part, Math.PI, 0); ctx.stroke(); }
+      }
     }
-    ctx.drawImage(source, x, y, w, h);
+    ctx.restore();
   }
-  tint(ctx) { ctx.fillStyle = this.theme.tint; ctx.fillRect(0, 0, this.W, this.H); }
-  close() { freeCanvas(this.small); freeCanvas(this.tiny); }
+  // A plain background never changes, so it is painted once and reused.
+  background(ctx, source, sw, sh, still) {
+    const paper = this.look.back !== 'blur';
+    if (!paper && !still) { this.blur(ctx, source, sw, sh); return; }
+    if (!this.back) {
+      this.back = makeCanvas(this.W, this.H);
+      const b = this.back.getContext('2d');
+      if (paper) this.paper(b); else this.blur(b, source, sw, sh);
+    }
+    ctx.drawImage(this.back, 0, 0);
+  }
+  picture(ctx, source, sw, sh, zoom) {
+    const { W, H, S, look } = this, { frame } = look, fit = Math.min(W / sw, H / sh);
+    const room = sw * fit < W * .98 || sh * fit < H * .98;   // space left around the picture
+    const s = fit * zoom * ({ card: .86, gold: .9 }[frame] || 1), w = sw * s, h = sh * s;
+    const box = (grow, style) => { ctx.fillStyle = style; ctx.fillRect(-w / 2 - grow, -h / 2 - grow, w + grow * 2, h + grow * 2); };
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    if (frame === 'card') {
+      ctx.rotate((this.entry.index % 2 ? 1 : -1) * .018);
+      const edge = S * .022;
+      for (const [grow, dark] of [[1.7, .06], [1.4, .08], [1.15, .1]]) { ctx.save(); ctx.translate(0, S * .008); box(edge * grow, `rgba(40,15,0,${dark})`); ctx.restore(); }
+      box(edge, look.line);
+    } else if (frame === 'gold') {
+      box(S * .024, look.line); box(S * .018, '#7d0a10'); box(S * .007, look.line);
+    } else if (frame === 'edge' && room) box(S * .008, look.line);
+    ctx.drawImage(source, -w / 2, -h / 2, w, h);
+    if (frame === 'card') {
+      // iPhone draws the edge of a tilted picture jagged; a thin line in the card's colour covers it.
+      ctx.strokeStyle = look.line; ctx.lineWidth = S * .008;
+      ctx.beginPath(); ctx.rect(-w / 2, -h / 2, w, h); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  finish(ctx, time) {
+    ctx.fillStyle = this.look.tint;
+    ctx.fillRect(0, 0, this.W, this.H);
+    const { caption, fadeIn, fadeOut, seconds } = this.entry;
+    if (!caption) return;
+    // Captions come after the change and leave before the next one, so two never overlap.
+    const shown = Math.min(1, (time - fadeIn) / .3 + (fadeIn ? 0 : 1), fadeOut ? (seconds - fadeOut - time) / .3 : 1);
+    if (shown <= 0) return;
+    ctx.save(); ctx.globalAlpha = shown; this.caption(ctx, caption); ctx.restore();
+  }
+  // White on a dark band, so it can be read over any picture.
+  caption(ctx, text) {
+    const { W, H, S } = this, { lines, size } = fitText(ctx, text, S * .062, 600, W * .82, 2);
+    const wide = Math.max(...lines.map(l => ctx.measureText(l).width)), step = size * 1.35;
+    const w = wide + size * 1.4, h = step * lines.length + size * .7, y = H - h - S * .05;
+    ctx.fillStyle = 'rgba(20,10,5,.68)';
+    ctx.beginPath(); ctx.roundRect((W - w) / 2, y, w, h, size * .5); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lines.forEach((l, i) => ctx.fillText(l, W / 2, y + size * .35 + step * (i + .5)));
+  }
+  close() { freeCanvas(this.small); freeCanvas(this.tiny); freeCanvas(this.back); }
+}
+
+class TitleLayer extends Layer {
+  async open() {
+    this.still = makeCanvas(this.W, this.H);
+    const ctx = this.still.getContext('2d'), { thumb } = this.entry.item;
+    if (this.look.back === 'blur' && thumb) {
+      const image = await createImageBitmap(thumb);
+      this.blur(ctx, image, image.width, image.height);
+      image.close();
+      ctx.fillStyle = 'rgba(20,8,0,.25)'; ctx.fillRect(0, 0, this.W, this.H);
+    } else if (this.look.back !== 'blur') this.paper(ctx);
+  }
+  draw(ctx, time) {
+    const { W, H, S, look } = this, { lines, size } = fitText(ctx, this.entry.title, S * .17, 700, W * .8, 2);
+    ctx.drawImage(this.still, 0, 0);
+    const appear = ease(Math.min(1, time / .9)), step = size * 1.3, half = step * lines.length / 2;
+    if (look.frame === 'gold' || look.pattern) {
+      ctx.strokeStyle = look.line; ctx.lineWidth = S * .006;
+      ctx.strokeRect(S * .05, S * .05, W - S * .1, H - S * .1);
+      ctx.lineWidth = S * .002;
+      ctx.strokeRect(S * .068, S * .068, W - S * .136, H - S * .136);
+    }
+    ctx.save();
+    ctx.globalAlpha *= appear;
+    ctx.translate(W / 2, H / 2 + S * .03 * (1 - appear));
+    ctx.fillStyle = look.title;
+    const line = W * .34 * appear;
+    for (const y of [-half - size * .45, half + size * .45]) {
+      ctx.fillRect(-line / 2, y - S * .002, line, S * .004);
+      ctx.save(); ctx.translate(0, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-S * .009, -S * .009, S * .018, S * .018); ctx.restore();
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    lines.forEach((l, i) => ctx.fillText(l, 0, (i + .5) * step - half));
+    ctx.restore();
+  }
+  close() { super.close(); freeCanvas(this.still); }
 }
 
 class PhotoLayer extends Layer {
-  async open() {
-    this.image = await createImageBitmap(this.entry.item.blob);
-    this.back = makeCanvas(this.W, this.H);
-    this.background(this.back.getContext('2d'), this.image, this.image.width, this.image.height);
+  async open() { this.image = await createImageBitmap(this.entry.item.blob); }
+  draw(ctx, time) {
+    const { image, entry } = this, x = ease(Math.min(1, time / entry.seconds));
+    this.background(ctx, image, image.width, image.height, true);
+    this.picture(ctx, image, image.width, image.height, 1 + this.look.zoom * (entry.index % 2 ? 1 - x : x));
+    this.finish(ctx, time);
   }
-  async draw(ctx, time) {
-    const x = ease(Math.min(1, time / this.entry.seconds)), closer = this.entry.index % 2 === 0;
-    ctx.drawImage(this.back, 0, 0);
-    this.picture(ctx, this.image, this.image.width, this.image.height, 1 + this.theme.zoom * (closer ? x : 1 - x));
-    this.tint(ctx);
-  }
-  async close() { super.close(); this.image?.close(); freeCanvas(this.back); }
+  close() { super.close(); this.image?.close(); }
 }
 
 class ClipLayer extends Layer {
@@ -97,23 +222,55 @@ class ClipLayer extends Layer {
       this.current = this.next;
       this.next = (await this.frames.next()).value;
     }
-    this.background(ctx, this.current.canvas, this.w, this.h);
+    this.background(ctx, this.current.canvas, this.w, this.h, false);
     this.picture(ctx, this.current.canvas, this.w, this.h, 1);
-    this.tint(ctx);
+    this.finish(ctx, time);
   }
   async close() { super.close(); await this.frames?.return(); this.input?.dispose(); }
 }
 
+// Puts the new picture over the old one, which is already on the canvas. x goes from 0 to 1.
+function transition(ctx, image, move, x) {
+  const { width: W, height: H } = image;
+  ctx.save();
+  if (move === 'slide') {
+    ctx.drawImage(ctx.canvas, -W * x, 0);
+    ctx.drawImage(image, W * (1 - x), 0);
+  } else if (move === 'rise') {
+    ctx.drawImage(ctx.canvas, 0, -H * x);
+    ctx.drawImage(image, 0, H * (1 - x));
+  } else if (move === 'wipe') {
+    const edge = W * 1.2 * x;
+    // A soft edge, made of thin strips that get lighter.
+    for (let i = 0; i < 12; i++) {
+      ctx.save(); ctx.globalAlpha = 1 - (i + .5) / 12;
+      ctx.beginPath(); ctx.rect(edge - W * .2 + W * .2 * i / 12, 0, W * .2 / 12 + 1, H); ctx.clip();
+      ctx.drawImage(image, 0, 0); ctx.restore();
+    }
+    ctx.beginPath(); ctx.rect(0, 0, Math.max(0, edge - W * .2), H); ctx.clip();
+    ctx.drawImage(image, 0, 0);
+  } else if (move === 'circle') {
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.hypot(W, H) / 2 * x + 1, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(image, 0, 0);
+  } else {
+    ctx.globalAlpha = x;
+    const s = move === 'zoom' ? 1.18 - .18 * x : 1;
+    ctx.drawImage(image, W * (1 - s) / 2, H * (1 - s) / 2, W * s, H * s);
+  }
+  ctx.restore();
+}
+
+const LAYERS = { title: TitleLayer, photo: PhotoLayer, clip: ClipLayer };
+
 // Paints the album at a moment in time. Times must only move forward.
-class Painter {
-  constructor(canvas, timeline, theme) {
+export class Painter {
+  constructor(canvas, timeline, look) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
-    this.timeline = timeline; this.theme = theme; this.layers = new Map();
+    this.timeline = timeline; this.look = look; this.layers = new Map();
   }
   async layer(entry) {
     if (!this.layers.has(entry)) {
-      const Kind = entry.item.kind === 'photo' ? PhotoLayer : ClipLayer;
-      const layer = new Kind(entry, this.theme, this.canvas.width, this.canvas.height);
+      const layer = new LAYERS[entry.kind](entry, this.look, this.canvas.width, this.canvas.height);
       this.layers.set(entry, layer);
       await layer.open();
     }
@@ -128,21 +285,17 @@ class Painter {
     if (!visible.length) visible.push(last);
     for (const entry of visible) {
       const layer = await this.layer(entry), local = time - entry.start;
-      const fade = this.timeline[entry.index - 1]?.fadeOut || 0;
-      if (local < fade) {
-        // Paint the new picture on a spare canvas, then blend it over the old one.
+      if (local < entry.fadeIn) {
         this.spare ??= makeCanvas(this.canvas.width, this.canvas.height);
         await layer.draw(this.spare.getContext('2d'), local);
-        this.ctx.globalAlpha = ease(local / fade);
-        this.ctx.drawImage(this.spare, 0, 0);
-        this.ctx.globalAlpha = 1;
+        transition(this.ctx, this.spare, this.look.move, ease(local / entry.fadeIn));
       } else {
         await layer.draw(this.ctx, local);
       }
     }
   }
   async close() {
-    for (const layer of this.layers.values()) await Promise.resolve(layer.close()).catch(() => {});
+    for (const layer of this.layers.values()) { try { await layer.close(); } catch { /* already closed */ } }
     this.layers.clear();
     freeCanvas(this.spare);
   }
@@ -152,7 +305,8 @@ class Painter {
 
 const lerp = (a, b, x) => a + (b - a) * Math.min(1, Math.max(0, x));
 let decoded = { url: null, buffer: null };
-async function loadMusic(url) {
+async function loadMusic(name) {
+  const url = `music/${name}.m4a`;
   if (decoded.url !== url) {
     const data = await (await fetch(url)).arrayBuffer();
     decoded = { url, buffer: await new OfflineAudioContext(2, 1, RATE).decodeAudioData(data) };
@@ -164,7 +318,7 @@ async function loadMusic(url) {
 class Mixer {
   constructor(timeline, duration, music) {
     this.duration = duration; this.music = music; this.inputs = new Map();
-    this.clips = timeline.filter(e => e.item.kind === 'clip' && e.item.hasAudio);
+    this.clips = timeline.filter(e => e.kind === 'clip' && e.item.hasAudio);
   }
   musicGain(t) {
     let gain = MUSIC;
@@ -216,9 +370,9 @@ class Mixer {
 
 export class Preview {
   // onState is called with: playing, paused, ended or failed
-  constructor(canvas, items, theme, audio, onState) {
-    Object.assign(this, { canvas, items, theme, audio, onState });
-    this.state = 'new'; this.frames = 0; this.sources = new Set();
+  constructor(canvas, album, audio, onState) {
+    Object.assign(this, { canvas, album, audio, onState });
+    this.state = 'new'; this.frames = 0; this.playedMs = 0; this.longestGapMs = 0; this.sources = new Set();
   }
   set(state) { if (this.state !== 'stopped') { this.state = state; this.onState(state); } }
   now() {
@@ -226,8 +380,8 @@ export class Preview {
     return this.pausedAt ?? (performance.now() - this.zero) / 1000;
   }
   async play() {
-    const { timeline, duration } = buildTimeline(this.items, this.theme);
-    const painter = new Painter(this.canvas, timeline, this.theme);
+    const { timeline, duration } = buildTimeline(this.album), { look } = this.album;
+    const painter = new Painter(this.canvas, timeline, look);
     let mixer;
     try {
       this.sound = this.audio?.state === 'running';
@@ -246,25 +400,30 @@ export class Preview {
         ready = to;
       };
       if (this.sound) {
-        mixer = new Mixer(timeline, duration, await loadMusic(this.theme.music));
+        mixer = new Mixer(timeline, duration, await loadMusic(look.music));
         this.volume = this.audio.createGain();
         this.volume.connect(this.audio.destination);
         await schedule();
       } else this.zero = performance.now();
       if (this.state === 'stopped') return;
       this.set('playing');
-      let mixing = null, failure = null;
+      let mixing = null, failure = null, lastFrame = null;
       while (this.state !== 'stopped') {
         await new Promise(requestAnimationFrame);
         if (failure) throw failure;
-        if (this.state !== 'playing') continue;
+        if (this.state !== 'playing') { lastFrame = null; continue; }
         const time = this.now();
         if (time >= duration) { this.set('ended'); break; }
         if (this.sound && !mixing && ready < duration && ready - time < CHUNK) {
           mixing = schedule().catch(e => { failure = e; }).finally(() => { mixing = null; });
         }
         await painter.paint(time);
-        this.frames++;
+        const shown = performance.now();
+        if (lastFrame !== null) {
+          this.frames++; this.playedMs += shown - lastFrame;
+          this.longestGapMs = Math.max(this.longestGapMs, shown - lastFrame);
+        }
+        lastFrame = shown;
       }
       await mixing;
     } catch (error) {
@@ -273,6 +432,10 @@ export class Preview {
       mixer?.close();
       await painter.close();
     }
+  }
+  // How smooth it was, for the check report.
+  smoothness() {
+    return this.playedMs < 500 ? null : { framesPerSecond: Math.round(this.frames / this.playedMs * 1000), longestGapMs: Math.round(this.longestGapMs) };
   }
   async pause() {
     if (this.state !== 'playing') return;
@@ -294,11 +457,11 @@ export class Preview {
 
 // ---------- Finished video ----------
 
-export async function makeVideo(items, theme, canvas, onProgress, signal) {
-  const { timeline, duration } = buildTimeline(items, theme);
+export async function makeVideo(album, canvas, onProgress, signal) {
+  const { timeline, duration } = buildTimeline(album), { look } = album;
   const frames = Math.round(duration * FPS), total = frames / FPS;
-  const painter = new Painter(canvas, timeline, theme);
-  const mixer = new Mixer(timeline, total, await loadMusic(theme.music));
+  const painter = new Painter(canvas, timeline, look);
+  const mixer = new Mixer(timeline, total, await loadMusic(look.music));
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const video = new CanvasSource(canvas, { codec: 'avc', bitrate: VIDEO_BITRATE, keyFrameInterval: 2 });
   const audio = new AudioBufferSource({ codec: 'aac', bitrate: AUDIO_BITRATE });

@@ -71,7 +71,7 @@ async function main() {
     await check(screen() === 'photos' && $('chosen').children.length === 3, 'shows 3 items', $('count').textContent);
     await pick('add', [p[0], p[2]]); await wait(200);
     await check($('chosen').children.length === 4 && message().includes('已经选过'), 'adds 1, skips 1 repeat', message());
-    $('chosen').children[2].querySelector('button').click(); await wait(100);
+    $('chosen').children[2].querySelector('[aria-label^=拿掉]').click(); await wait(100);
     await check($('chosen').children.length === 3 && !$('undo').hidden, 'removes one');
     $('undo').click(); await wait(100);
     await check($('chosen').children.length === 4 && $('undo').hidden, 'puts it back');
@@ -92,16 +92,64 @@ async function main() {
     const pairs = s.flashes.map(f => Math.min(...s.beeps.map(b => Math.abs(b - f))));
     await check(pairs.length === 4 && s.beeps.length === 4 && Math.max(...pairs) < 0.05, 'picture and sound in sync', `${pairs.length} flashes, worst ${Math.max(...pairs).toFixed(3)}s`);
     sessionStorage.made = 1; await wait(500);
-    location.search = '?part=reopen';
+    location.search = '?part=style';
+  } else if (part === 'style') {
+    await until(() => $('albums').children.length, 5);
+    $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
+    const tap = async id => { $(id).click(); await wait(60); };
+    const option = async (box, text) => { [...$(box).children].find(b => b.textContent.startsWith(text)).click(); await wait(60); };
+    const px = () => [...$('stage').getContext('2d').getImageData(200, 200, 1, 1).data].slice(0, 3).join();
+    const contents = async () => { await tap('edit'); const t = [...$('chosen').children].map(li => li.querySelector('.written').textContent + li.querySelector('img').naturalWidth); await tap('photosDone'); return t.join('|') + $('toTitle').textContent; };
+    await check(!$('finished').hidden && $('lastLook').hidden, 'starts with the first style');
+    // title and captions
+    await tap('toTitle'); await check($('titles').children.length === 6, 'ready-made titles');
+    await tap('titleUse'); await check(screen() === 'title' && message(), 'empty title explained', message());
+    await option('titles', '全家福'); await check(screen() === 'album' && $('toTitle').textContent.includes('全家福') && $('finished').hidden, 'title chosen');
+    await tap('toTitle'); $('titleInput').value = '苏姨七十五岁生日'; await tap('titleUse'); await check($('toTitle').textContent.includes('苏姨七十五岁生日'), 'own title');
+    await tap('edit'); $('chosen').children[1].querySelector('[aria-label^=给]').click(); await wait(60);
+    await check(screen() === 'caption', 'caption screen');
+    $('captionInput').value = '大家一起包饺子'; await tap('captionUse');
+    await check($('chosen').children[1].textContent.includes('大家一起包饺子'), 'caption shown in the list'); await tap('photosDone');
+    // another style, and back
+    const kept = await contents();
+    await tap('nextLook'); await check($('lookText').textContent.includes('第 2 种') && !$('lastLook').hidden, 'next style', $('lookText').textContent);
+    await check(await contents() === kept, 'style keeps photos, order, captions and title', kept);
+    await tap('lastLook'); await check($('lookText').textContent.includes('第 1 种'), 'back to the last style');
+    // every theme and look draws without problems
+    const music = new Set(), broken = [];
+    for (const theme of ['家庭聚会', '朋友相聚', '旅行', '节日团圆']) {
+      await tap('toTheme'); await option('themes', theme);
+      for (let i = 0; i < 3; i++) {
+        $('stage').getContext('2d').clearRect(0, 0, 9999, 9999);
+        const drawn = await until(() => px() !== '0,0,0', 3); await wait(250);
+        if (!drawn || message()) broken.push(`${theme}${i + 1} ${message()}`);
+        music.add($('lookText').textContent); await tap('nextLook');
+      }
+    }
+    await check(!broken.length && music.size === 12, 'all 12 styles play', `${music.size} ${broken}`);
+    await check($('toTheme').textContent.includes('节日团圆') && await contents() === kept, 'theme keeps everything else');
+    // length and shape
+    await tap('toLength'); const times = [...$('lengths').children].map(b => b.textContent);
+    await check(new Set(times).size === 3, 'three lengths', times.join(' / ')); await option('lengths', '长');
+    const sizes = [];
+    for (let i = 0; i < 4; i++) { await tap('toShape'); $('shapes').children[i].click(); await wait(120); sizes.push(`${$('stage').width}x${$('stage').height}`); }
+    await check(sizes.join() === '540x720,720x540,540x960,960x540', 'four shapes', sizes.join());
+    await tap('toShape'); $('shapes').children[2].click(); await wait(60);
+    $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
+    const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
+    // title 3.4 + 3 photos of 4.48 + clip 5, minus 4 changes of 0.8
+    await check(Math.abs(video?.duration - 18.64) < .2 && video.videoWidth === 1080 && video.videoHeight === 1920, 'video uses every choice', `${video?.duration} ${video?.videoWidth}x${video?.videoHeight} ${message()}`);
+    await wait(700); location.search = '?part=reopen';
   } else if (part === 'reopen') {
     await until(() => $('albums').children.length, 5);
     await check($('albums').textContent.includes('3 张照片，1 段视频'), 'album kept after closing', $('albums').textContent);
     $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
     await check(screen() === 'album' && !$('finished').hidden, 'finished video kept');
+    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长'), 'choices kept after closing');
     $('finished').click(); await until(() => document.querySelector('#player video')?.readyState >= 1, 5);
     await check(document.querySelector('#player video').readyState >= 1, 'kept video loads');
     document.querySelector('#done .back').click(); await wait(100); $('edit').click(); await wait(100);
-    $('chosen').children[0].querySelector('button').click(); await wait(200); $('photosDone').click(); await wait(100);
+    $('chosen').children[0].querySelector('[aria-label^=拿掉]').click(); await wait(200); $('photosDone').click(); await wait(100);
     await check($('finished').hidden, 'old video dropped after a change');
     document.querySelector('#album .back').click(); await until(() => screen() === 'home'); await wait(300);
     await check($('albums').textContent.includes('2 张照片，1 段视频'), 'home shows the change');
@@ -120,7 +168,7 @@ async function main() {
     const del = () => $('albums').querySelector('li > .second').click();
     del(); await wait(100); $('askNo').click(); await wait(200); await check($('albums').children.length === 5, 'delete can be refused');
     del(); await wait(100); $('askYes').click(); await until(() => $('albums').children.length === 4, 3); await check($('albums').children.length === 4, 'delete works');
-    const r = await report(); await check(r.saved === 'ok' && !r.preview?.includes('failed'), 'report is healthy', `albums=${r.albums} preview=${r.preview} lastError=${r.lastError}`);
+    const r = await report(); await check(r.saved === 'ok' && r.preview?.state !== 'failed' && r.make?.videoSeconds > 18, 'report is healthy', `albums=${r.albums} preview=${JSON.stringify(r.preview)} make=${JSON.stringify(r.make)} lastError=${r.lastError}`);
     await send('end');
   }
 }

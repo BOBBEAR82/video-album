@@ -121,8 +121,8 @@ One tap sets transitions, pacing, colour, title style and default music.
 ## Build order
 
 1. **Proof first:** on a real iPhone, make a video from 3 photos, 1 clip and 1 track, then save it to Photos in airplane mode. Do not build further until this works. Result: passed on my iPhone from the Home Screen icon; not yet run on hers.
-2. Full main flow with one theme, including the instant preview. Built in `docs/` with 家庭聚会; passed in the simulator, not yet run on a real iPhone. Saved albums and the limit of five came with it.
-3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice.
+2. Full main flow with one theme, including the instant preview. Built in `docs/` with 家庭聚会; passed on my iPhone. Saved albums and the limit of five came with it.
+3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice. Built with three looks per theme and generated placeholder tunes; passed in the simulator, not yet run on a real iPhone.
 4. Reordering, photo edits and clip trimming.
 5. Auto-save and recent albums.
 6. Full music library.

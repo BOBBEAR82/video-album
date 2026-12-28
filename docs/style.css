@@ -40,6 +40,28 @@ progress { width: 100%; height: 26px; margin-top: 18px; accent-color: #b3261e; }
 .open span { display: block; padding-top: 6px; }
 #albums .second { margin-top: 12px; }
 
+.choices { margin-top: 4px; }
+.choices .second { margin-top: 10px; }
+.choices small { display: block; font-size: .85em; font-weight: 500; color: #2a1a14; }
+.list { display: grid; gap: 18px; margin: 10px 0 24px; }
+.list button { min-height: 84px; font-size: 1.3em; }
+.list small { display: block; font-size: .75em; font-weight: 500; }
+.option { background: #fff; color: #8f1d17; }
+.option:active { background: #ffe3a3; }
+/* The current choice has a tick as well as a colour */
+.option[aria-pressed="true"] { background: #b3261e; color: #fff; }
+.option[aria-pressed="true"]::before { content: "✓ "; }
+.shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 16px; margin: 14px 0; }
+.shapes button { min-height: 210px; font-size: 1.05em; }
+.shapes i { display: block; height: 96px; margin: 0 auto 10px; border: 4px solid currentColor; border-radius: 8px; box-sizing: border-box; }
+.shapes small { display: block; margin-top: 4px; font-size: .9em; font-weight: 500; }
+.shapes .wide { grid-column: 1 / -1; min-height: 76px; }
+.text { display: block; box-sizing: border-box; width: 100%; min-height: 72px; margin: 10px 0 18px; padding: 10px 16px; border: 3px solid #8a7565; border-radius: 16px; background: #fff; color: inherit; font: inherit; font-size: 1.25em; -webkit-user-select: text; user-select: text; }
+.text:focus { border-color: #1a56b0; outline: none; }
+#captionPicture img { display: block; width: min(60%, 260px); margin: 0 auto; border-radius: 14px; }
+.grid .written { min-height: 1.5em; font-weight: 600; overflow-wrap: anywhere; }
+.grid .second + .second { margin-top: 12px; }
+
 footer { margin-top: auto; padding-top: 36px; }
 .ok { color: #1b6430; font-weight: 600; }
 #pick { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

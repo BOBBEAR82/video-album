@@ -44,10 +44,19 @@
   <p class="message" role="alert" hidden></p>
   <div class="row">
     <button id="play" class="second">播放</button>
-    <button id="edit" class="second">改照片</button>
+    <button id="nextLook" class="second">换个风格</button>
   </div>
+  <button id="lastLook" class="second" hidden>换回刚才的风格</button>
+  <p id="lookText" class="hint" role="status"></p>
   <button id="finished" class="second" hidden>看做好的视频</button>
-  <p class="hint">喜欢的话，点下面的“制作视频”。</p>
+  <p class="hint">喜欢的话，直接点“制作视频”。下面的都可以不改。</p>
+  <div class="row choices">
+    <button id="toTheme" class="second"></button>
+    <button id="toTitle" class="second"></button>
+    <button id="toLength" class="second"></button>
+    <button id="toShape" class="second"></button>
+  </div>
+  <button id="edit" class="second">改照片，写文字</button>
   <div class="bottom"><button id="make">制作视频</button></div>
 </main>
 
@@ -59,6 +68,42 @@
   <button id="undo" class="second" hidden>放回来</button>
   <ol id="chosen" class="grid"></ol>
   <div class="bottom"><button id="photosDone">好了</button></div>
+</main>
+
+<main id="theme" class="screen" hidden>
+  <header><button class="back">返回</button><h1>选主题</h1></header>
+  <p class="hint">点一个，颜色和音乐会一起换。</p>
+  <div id="themes" class="list"></div>
+</main>
+
+<main id="title" class="screen" hidden>
+  <header><button class="back">返回</button><h1>选标题</h1></header>
+  <p class="hint">标题会出现在相册的开头。</p>
+  <div id="titles" class="list"></div>
+  <label for="titleInput" class="big">自己写</label>
+  <input id="titleInput" class="text" type="text" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="点这里写">
+  <p class="message" role="alert" hidden></p>
+  <button id="titleUse">用这个标题</button>
+</main>
+
+<main id="length" class="screen" hidden>
+  <header><button class="back">返回</button><h1>选长短</h1></header>
+  <p class="hint">每张照片停多久。照片和视频都不会少。</p>
+  <div id="lengths" class="list"></div>
+</main>
+
+<main id="shape" class="screen" hidden>
+  <header><button class="back">返回</button><h1>选形状</h1></header>
+  <div id="shapes" class="shapes"></div>
+</main>
+
+<main id="caption" class="screen" hidden>
+  <header><button class="back">返回</button><h1>写文字</h1></header>
+  <div id="captionPicture"></div>
+  <label for="captionInput" class="hint">文字会出现在这张画面的下面。</label>
+  <input id="captionInput" class="text" type="text" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="点这里写">
+  <button id="captionUse">好了</button>
+  <button id="captionClear" class="second">不要文字</button>
 </main>
 
 <main id="making" class="screen" hidden>

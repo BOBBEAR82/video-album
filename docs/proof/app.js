@@ -11,6 +11,12 @@ function showError(text, error) {
   if (error) { report.lastError = `${error.name}: ${error.message}`; console.error(error); showReport(); }
 }
 
+function withLimit(promise, ms) {
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('took too long')), ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
 // ---------- Offline files ----------
 
 const hex = buffer => [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -64,11 +70,16 @@ async function setUpOffline() {
 const db = new Promise((resolve, reject) => {
   const open = indexedDB.open('video-album-proof', 1);
   open.onupgradeneeded = () => open.result.createObjectStore('kv');
-  open.onsuccess = () => resolve(open.result);
+  open.onsuccess = () => {
+    open.result.onversionchange = () => open.result.close();
+    resolve(open.result);
+  };
   open.onerror = () => reject(open.error);
 });
 db.catch(() => {});
-async function store(mode, run) {
+// Storage can hang, so every use has a time limit. Large clips need longer to write.
+const store = (mode, run) => withLimit(useStore(mode, run), mode === 'readonly' ? 5000 : 60000);
+async function useStore(mode, run) {
   const tx = (await db).transaction('kv', mode);
   const request = run(tx.objectStore('kv'));
   return new Promise((resolve, reject) => {
@@ -130,11 +141,6 @@ $('pick').addEventListener('click', () => {
 });
 $('pick').addEventListener('cancel', () => { clearTimeout(pickTimer); showChosen(); });
 
-function withLimit(promise) {
-  let timer;
-  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('took too long')), IMPORT_LIMIT); });
-  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
-}
 
 $('pick').addEventListener('change', async event => {
   clearTimeout(pickTimer);
@@ -153,7 +159,7 @@ $('pick').addEventListener('change', async event => {
     const key = [file.name, file.type, file.size].join('|');
     if (items.some(item => item.key === key) || next.some(item => item.key === key)) { repeated++; continue; }
     const isClip = file.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(file.name);
-    try { next.push({ ...await withLimit((isClip ? importClip : importPhoto)(file)), key, id: crypto.randomUUID() }); }
+    try { next.push({ ...await withLimit((isClip ? importClip : importPhoto)(file), IMPORT_LIMIT), key, id: crypto.randomUUID() }); }
     catch (error) { failed.push(`${file.type || '?'}: ${error.message}`); }
   }
   items = [...items, ...next];
@@ -242,6 +248,10 @@ async function restoreChosen() {
     const order = (await getValue('order')) || [];
     const saved = await Promise.all(order.map(id => getValue('item:' + id)));
     items = saved.filter(Boolean);
+    // Remove leftovers that no longer belong to the list, so they do not use up space.
+    const keys = await store('readonly', s => s.getAllKeys());
+    const extra = keys.filter(k => String(k).startsWith('item:') && !order.includes(k.slice(5)));
+    if (extra.length) await store('readwrite', s => { extra.forEach(k => s.delete(k)); return s.count(); });
     report.restoredItems = items.length;
   } catch (error) {
     report.restoredItems = `failed: ${error?.name}`;

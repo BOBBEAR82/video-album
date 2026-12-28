@@ -18,6 +18,15 @@ const breathe = () => new Promise(resolve => setTimeout(resolve));
 
 // ---------- Import ----------
 
+// A small square picture for the list of chosen items.
+async function makeThumb(source, sw, sh) {
+  const canvas = makeCanvas(240, 240), s = Math.max(240 / sw, 240 / sh);
+  canvas.getContext('2d').drawImage(source, (240 - sw * s) / 2, (240 - sh * s) / 2, sw * s, sh * s);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+  canvas.width = canvas.height = 0;
+  return blob;
+}
+
 export async function importPhoto(file) {
   const url = URL.createObjectURL(file);
   try {
@@ -31,8 +40,9 @@ export async function importPhoto(file) {
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
     if (!blob) throw new Error('photo could not be converted');
     const info = `photo ${file.type || '?'} ${img.naturalWidth}x${img.naturalHeight} -> ${canvas.width}x${canvas.height}`;
+    const thumb = await makeThumb(canvas, canvas.width, canvas.height);
     canvas.width = canvas.height = 0;
-    return { kind: 'photo', blob, seconds: PHOTO_SECONDS, info };
+    return { kind: 'photo', blob, thumb, seconds: PHOTO_SECONDS, info };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -52,7 +62,9 @@ export async function importClip(file) {
     const info = `clip ${file.type || '?'} ${codec} ${width}x${height} rot${rotation} ${hdr ? 'HDR' : 'SDR'} ` +
       `${(end - first).toFixed(1)}s audio=${audio ? await audio.getCodec() : 'none'} decode=${canDecode}/${audioOk}`;
     if (!canDecode) throw new Error(`cannot decode: ${info}`);
-    return { kind: 'clip', file, first, seconds: end - first, width, height, hasAudio: audioOk, info };
+    const frame = await new CanvasSink(video, { width: 240, height: 240, fit: 'cover' }).getCanvas(first);
+    const thumb = frame && await makeThumb(frame.canvas, 240, 240);
+    return { kind: 'clip', file, thumb, first, seconds: end - first, width, height, hasAudio: audioOk, info };
   } finally {
     input.dispose();
   }

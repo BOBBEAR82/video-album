@@ -22,10 +22,13 @@
   <section>
     <h2>第一步</h2>
     <p>请选 3 张照片和 1 段视频。</p>
-    <label class="button" for="pick">选照片和视频</label>
+    <label id="pickLabel" class="button" for="pick">选照片和视频</label>
     <input id="pick" type="file" accept="image/*,video/*" multiple>
     <p id="picked" role="status"></p>
     <p id="error" class="error" role="alert" hidden></p>
+    <button id="undo" class="secondary" hidden>放回来</button>
+    <ol id="chosen"></ol>
+    <button id="clear" class="secondary" hidden>全部重新选</button>
   </section>
 
   <section>

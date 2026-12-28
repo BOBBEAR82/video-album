@@ -34,6 +34,7 @@ A personal iPhone web app that turns photos and video clips into a video album w
 - Typical album: 10 to 30 photos, 2 or 3 clips of about 30 seconds, or a mix.
 - Reorder by dragging AND with large left/right arrow buttons.
 - Remove an item, with undo.
+- Remember the chosen photos and clips, even after closing the app. Choosing again adds to them and skips repeats. (iPhone's picker cannot show earlier choices as ticked.)
 - Photos: one-tap filters, simple adjustments (brightness, contrast, warmth), crop and resize.
 - Clips: full length by default, with optional trim.
 

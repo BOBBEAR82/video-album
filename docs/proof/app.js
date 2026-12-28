@@ -2,7 +2,7 @@ import { WIDTH, HEIGHT, FPS, importPhoto, importClip, makeWithWebCodecs, makeWit
 
 const $ = id => document.getElementById(id);
 const report = { version: self.PRECACHE.version };
-let items = [], result = null, resultUrl = null, job = null;
+let items = [], removed = null, importing = false, result = null, resultUrl = null, job = null;
 
 function showReport() { $('report').textContent = JSON.stringify(report, null, 1); }
 function showError(text, error) {
@@ -121,14 +121,14 @@ const IMPORT_LIMIT = 30000;
 let pickTimer = 0;
 $('pick').addEventListener('click', () => {
   clearTimeout(pickTimer);
-  $('error').hidden = true;
+  $('error').hidden = true; $('undo').hidden = true;
   if (!navigator.onLine) $('picked').textContent = '现在没有网络。只能选已经存在手机里的照片。';
   pickTimer = setTimeout(() => {
     report.pickerReturnedNothing = true; showReport();
     $('picked').textContent = '还没有收到照片。如果已经选好了，' + ICLOUD;
   }, 15000);
 });
-$('pick').addEventListener('cancel', () => { clearTimeout(pickTimer); $('picked').textContent = '没有选照片。可以再点一次。'; });
+$('pick').addEventListener('cancel', () => { clearTimeout(pickTimer); showChosen(); });
 
 function withLimit(promise) {
   let timer;
@@ -141,26 +141,116 @@ $('pick').addEventListener('change', async event => {
   delete report.pickerReturnedNothing;
   const files = [...event.target.files];
   event.target.value = '';
-  if (!files.length || job) return;
+  if (!files.length || job || importing) return;
+  importing = true;
   $('error').hidden = true;
-  $('make').disabled = $('makeB').disabled = true;
+  $('make').disabled = $('makeB').disabled = $('pick').disabled = true;
+  let repeated = 0;
   const next = [], failed = [], started = performance.now();
   for (const [i, file] of files.entries()) {
     $('picked').textContent = `正在准备第 ${i + 1} 个，共 ${files.length} 个……`;
+    // Same name, type and size means the same photo was chosen again.
+    const key = [file.name, file.type, file.size].join('|');
+    if (items.some(item => item.key === key) || next.some(item => item.key === key)) { repeated++; continue; }
     const isClip = file.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(file.name);
-    try { next.push(await withLimit((isClip ? importClip : importPhoto)(file))); }
+    try { next.push({ ...await withLimit((isClip ? importClip : importPhoto)(file)), key, id: crypto.randomUUID() }); }
     catch (error) { failed.push(`${file.type || '?'}: ${error.message}`); }
   }
-  items = next;
-  report.media = next.map(i => i.info);
+  items = [...items, ...next];
+  importing = false; $('pick').disabled = false;
   report.importSeconds = +((performance.now() - started) / 1000).toFixed(1);
   if (failed.length) report.importFailed = failed; else delete report.importFailed;
-  const photos = next.filter(i => i.kind === 'photo').length;
-  $('picked').textContent = next.length ? `选好了：${photos} 张照片，${next.length - photos} 段视频。` : '还没有可以用的照片。';
-  if (failed.length) showError(`有 ${failed.length} 个打不开${next.length ? '，已经跳过' : ''}。${ICLOUD}`);
-  $('make').disabled = $('makeB').disabled = !next.length;
+  showChosen();
+  if (repeated) $('picked').textContent += `有 ${repeated} 个已经选过，没有重复添加。`;
+  saveChosen(next);
+  if (failed.length) showError(`有 ${failed.length} 个打不开${items.length ? '，已经跳过' : ''}。${ICLOUD}`);
   showReport();
 });
+
+// ---------- Chosen items: kept on the phone until she removes them ----------
+
+let thumbUrls = [];
+function showChosen() {
+  const photos = items.filter(i => i.kind === 'photo').length;
+  $('picked').textContent = items.length ? `选好了：${photos} 张照片，${items.length - photos} 段视频。` : '还没有选照片。';
+  $('pickLabel').textContent = items.length ? '再加照片和视频' : '选照片和视频';
+  $('clear').hidden = !items.length;
+  $('make').disabled = $('makeB').disabled = !items.length || importing || !!job;
+  thumbUrls.forEach(url => URL.revokeObjectURL(url));
+  thumbUrls = [];
+  $('chosen').replaceChildren(...items.map((item, i) => {
+    const row = document.createElement('li'), name = `第 ${i + 1} 个，${item.kind === 'photo' ? '照片' : '视频'}`;
+    const picture = document.createElement(item.thumb ? 'img' : 'div');
+    if (item.thumb) { picture.src = URL.createObjectURL(item.thumb); picture.alt = name; thumbUrls.push(picture.src); }
+    else picture.className = 'blank';
+    const label = document.createElement('p');
+    label.textContent = name;
+    const button = document.createElement('button');
+    button.className = 'secondary'; button.textContent = '拿掉';
+    button.setAttribute('aria-label', `拿掉${name}`);
+    button.onclick = () => removeItem(item);
+    row.append(picture, label, button);
+    return row;
+  }));
+  report.media = items.map(i => i.info);
+}
+
+// Each item is stored on its own, so adding one does not rewrite large clips.
+async function saveChosen(added = [], deleted = []) {
+  const order = items.map(i => i.id);
+  try {
+    await store('readwrite', s => {
+      for (const item of added) s.put(item, 'item:' + item.id);
+      for (const item of deleted) s.delete('item:' + item.id);
+      return s.put(order, 'order');
+    });
+    report.keepChosen = `saved ${order.length}`;
+  } catch (error) {
+    report.keepChosen = `failed: ${error?.name}`;
+    showError('手机空间可能不够。现在可以继续做，但关掉以后要重新选。');
+  }
+  showReport();
+}
+
+function removeItem(item) {
+  if (job || importing) return;
+  removed = { item, index: items.indexOf(item) };
+  items = items.filter(i => i !== item);
+  showChosen(); saveChosen([], [item]);
+  $('picked').textContent = '已经拿掉。' + $('picked').textContent;
+  $('undo').hidden = false;
+  $('undo').scrollIntoView({ block: 'center' });
+}
+$('undo').onclick = () => {
+  if (job || importing || !removed) return;
+  const { item, index } = removed;
+  items = items.toSpliced(index, 0, item);
+  removed = null; $('undo').hidden = true;
+  showChosen(); saveChosen([item]);
+};
+$('clear').onclick = () => {
+  if (job || importing || !confirm('要全部拿掉，重新选吗？手机“照片”里的不会删除。')) return;
+  const old = items;
+  items = []; removed = null; $('undo').hidden = true; $('error').hidden = true;
+  showChosen(); saveChosen([], old);
+};
+
+async function restoreChosen() {
+  // Block picking until the earlier choice is back, so neither can overwrite the other.
+  $('pick').disabled = importing = true;
+  try {
+    const order = (await getValue('order')) || [];
+    const saved = await Promise.all(order.map(id => getValue('item:' + id)));
+    items = saved.filter(Boolean);
+    report.restoredItems = items.length;
+  } catch (error) {
+    report.restoredItems = `failed: ${error?.name}`;
+  } finally {
+    importing = false; $('pick').disabled = false;
+    if (items.length) showChosen();
+    showReport();
+  }
+}
 
 // ---------- Step 2: make ----------
 
@@ -174,10 +264,11 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function make(method, run) {
-  if (job || !items.length) return;
+  if (job || importing || !items.length) return;
   job = { abort: new AbortController(), leftApp: false };
   $('error').hidden = true; $('done').hidden = true; $('working').hidden = false;
   $('make').disabled = $('makeB').disabled = $('pick').disabled = true;
+  $('chosen').inert = $('clear').disabled = $('undo').disabled = true;
   $('saved').textContent = '';
   $('working').scrollIntoView({ block: 'center' });
   const started = performance.now();
@@ -202,6 +293,7 @@ async function make(method, run) {
     lock?.release().catch(() => {}); lock = null; job = null;
     $('working').hidden = true;
     $('make').disabled = $('makeB').disabled = $('pick').disabled = false;
+    $('chosen').inert = $('clear').disabled = $('undo').disabled = false;
     showReport();
   }
 }
@@ -260,6 +352,7 @@ $('copy').onclick = async () => {
 
 checkPhone();
 setUpOffline();
+restoreChosen();
 getValue('video').then(saved => {
   const blob = saved?.blob;
   if (blob && !result && !job) { report.restoredVideo = `${(blob.size / 1e6).toFixed(1)} MB`; showResult(blob, saved.poster); scrollTo(0, 0); showReport(); }

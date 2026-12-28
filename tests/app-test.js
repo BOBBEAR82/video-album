@@ -1,0 +1,127 @@
+// Drives the real app like a person would, using made-up photos and a clip
+// that flashes and beeps once a second. Started by tests/run.sh.
+import * as M from './vendor/mediabunny.min.mjs';
+const part = new URLSearchParams(location.search).get('part');
+const $ = id => document.getElementById(id), wait = ms => new Promise(r => setTimeout(r, ms));
+const send = m => fetch('/log?' + encodeURIComponent(m)).catch(() => {});
+const check = (ok, name, detail = '') => send(`${ok ? 'PASS' : 'BAD '} ${name} ${detail}`);
+const screen = () => [...document.querySelectorAll('.screen')].filter(s => !s.hidden).map(s => s.id).join();
+const until = async (test, seconds = 10) => { for (let i = 0; i < seconds * 20; i++) { if (await test()) return true; await wait(50); } return false; };
+const message = () => document.querySelector('.screen:not([hidden]) .message:not([hidden])')?.textContent || '';
+const report = async () => { const was = screen(); if (was !== 'home') return {}; $('openCheck').click(); await until(() => screen() === 'check'); const r = JSON.parse($('report').textContent); document.querySelector('#check .back').click(); await until(() => screen() === 'home'); return r; };
+
+async function photo(n, w, h) {
+  const k = document.createElement('canvas'); k.width = w; k.height = h;
+  const x = k.getContext('2d'); x.fillStyle = `hsl(${n * 67} 65% 50%)`; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#fff'; x.font = `${h / 3}px sans-serif`; x.fillText(n, w / 3, h / 1.6);
+  return new File([await new Promise(r => k.toBlob(r, 'image/jpeg'))], `${n}.jpg`, { type: 'image/jpeg' });
+}
+async function clip(seconds, name = 'c.mp4') {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 360; const x = c.getContext('2d');
+  const out = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() });
+  const v = new M.CanvasSource(c, { codec: 'avc', bitrate: 2e6 }), a = new M.AudioBufferSource({ codec: 'aac', bitrate: 128000 });
+  out.addVideoTrack(v); out.addAudioTrack(a); await out.start();
+  const b = new AudioBuffer({ length: 48000 * seconds, sampleRate: 48000, numberOfChannels: 2 });
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = i % 48000 < 4800 ? 0.8 * Math.sin(i * Math.PI / 8) : 0; }
+  await a.add(b);
+  for (let i = 0; i < seconds * 30; i++) { x.fillStyle = i % 30 < 3 ? '#fff' : '#123'; x.fillRect(0, 0, 640, 360); await v.add(i / 30, 1 / 30); }
+  await out.finalize();
+  return new File([out.target.buffer], name, { type: 'video/mp4' });
+}
+// Fills the hidden file input the way iPhone's picker does.
+let chosen = [];
+$('pick').click = () => { const d = new DataTransfer(); chosen.forEach(f => d.items.add(f)); $('pick').files = d.files; $('pick').dispatchEvent(new Event('change')); };
+const pick = async (button, files) => { chosen = files; $(button).click(); await until(() => screen() !== 'loading' && screen() !== 'home', 15); };
+
+// When each flash and beep starts in the finished video, in seconds.
+async function sync(blob) {
+  const input = new M.Input({ source: new M.BlobSource(blob), formats: M.ALL_FORMATS });
+  const flashes = [], beeps = []; let was = false, last = -1;
+  for await (const f of new M.CanvasSink(await input.getPrimaryVideoTrack(), { width: 48, height: 64, fit: 'fill', poolSize: 2 }).canvases()) {
+    const d = f.canvas.getContext('2d').getImageData(24, 32, 1, 1).data, on = d[0] > 215 && d[2] > 200;
+    if (on && !was) flashes.push(f.timestamp); was = on;
+  }
+  for await (const b of new M.AudioBufferSink(await input.getPrimaryAudioTrack()).buffers()) {
+    const d = b.buffer.getChannelData(0), sr = b.buffer.sampleRate, n = Math.round(sr / 100);
+    for (let o = 0; o + n <= d.length; o += n) {
+      let re = 0, im = 0; for (let i = 0; i < n; i++) { re += d[o + i] * Math.cos(6000 * Math.PI * i / sr); im += d[o + i] * Math.sin(6000 * Math.PI * i / sr); }
+      const t = b.timestamp + o / sr; if (Math.hypot(re, im) / n > 0.12) { if (t - last > 0.3) beeps.push(t); last = t; }
+    }
+  }
+  return { flashes, beeps };
+}
+
+async function main() {
+  await until(() => $('offline').classList.contains('ok'), 15);
+  await check($('offline').textContent === '可以离线使用了', 'offline files verified');
+  await check(!$('new').hidden && screen() === 'home', 'home opens');
+  if (part === 'flow') {
+    const p = [await photo(1, 900, 1200), await photo(2, 1200, 900), await photo(3, 900, 1200)], c = await clip(5);
+    let t = performance.now();
+    await pick('new', [p[0], c, p[1]]);
+    await check(screen() === 'album', 'goes straight to the album', screen());
+    const px = () => [...$('stage').getContext('2d').getImageData(200, 200, 1, 1).data].slice(0, 3).join();
+    await until(() => px() !== '0,0,0', 5);
+    await check(px() !== '0,0,0', 'preview starts with no choices', `${((performance.now() - t) / 1000).toFixed(1)}s after picking`);
+    await check($('stage').width === 540 && $('stage').height === 720 || $('stage').width === 720, 'preview shape', `${$('stage').width}x${$('stage').height}`);
+    const before = px(); await wait(4600); await check(px() !== before, 'preview moves on to the next item');
+    await check(await until(() => $('play').textContent === '再看一遍', 12), 'preview reaches the end', $('play').textContent);
+    // change photos
+    $('edit').click(); await wait(100);
+    await check(screen() === 'photos' && $('chosen').children.length === 3, 'shows 3 items', $('count').textContent);
+    await pick('add', [p[0], p[2]]); await wait(200);
+    await check($('chosen').children.length === 4 && message().includes('已经选过'), 'adds 1, skips 1 repeat', message());
+    $('chosen').children[2].querySelector('button').click(); await wait(100);
+    await check($('chosen').children.length === 3 && !$('undo').hidden, 'removes one');
+    $('undo').click(); await wait(100);
+    await check($('chosen').children.length === 4 && $('undo').hidden, 'puts it back');
+    $('photosDone').click(); await wait(100);
+    // cancel, then make
+    $('make').click(); await wait(500); await check(screen() === 'making', 'making screen');
+    $('cancel').click(); await wait(100); $('askYes').click(); await wait(400);
+    await check(screen() === 'album' && !message(), 'can stop making', screen() + message());
+    t = performance.now(); $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
+    await check(screen() === 'done', 'video made', `${((performance.now() - t) / 1000).toFixed(1)}s ${message()}`);
+    const video = document.querySelector('#player video');
+    await until(() => video.readyState >= 1, 5);
+    await check(Math.abs(video.duration - 14) < 0.2, 'finished video length', video.duration);
+    const s = await sync(await (await fetch(video.src)).blob());
+    // The clip plays from 3 to 8 seconds. Outside it, white numbers on the photos look like flashes.
+    s.flashes = s.flashes.filter(t => t >= 3 && t < 8);
+    await send('times: flashes ' + s.flashes.map(t => t.toFixed(2)) + ' beeps ' + s.beeps.map(t => t.toFixed(2)));
+    const pairs = s.flashes.map(f => Math.min(...s.beeps.map(b => Math.abs(b - f))));
+    await check(pairs.length === 4 && s.beeps.length === 4 && Math.max(...pairs) < 0.05, 'picture and sound in sync', `${pairs.length} flashes, worst ${Math.max(...pairs).toFixed(3)}s`);
+    sessionStorage.made = 1; await wait(500);
+    location.search = '?part=reopen';
+  } else if (part === 'reopen') {
+    await until(() => $('albums').children.length, 5);
+    await check($('albums').textContent.includes('3 张照片，1 段视频'), 'album kept after closing', $('albums').textContent);
+    $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
+    await check(screen() === 'album' && !$('finished').hidden, 'finished video kept');
+    $('finished').click(); await until(() => document.querySelector('#player video')?.readyState >= 1, 5);
+    await check(document.querySelector('#player video').readyState >= 1, 'kept video loads');
+    document.querySelector('#done .back').click(); await wait(100); $('edit').click(); await wait(100);
+    $('chosen').children[0].querySelector('button').click(); await wait(200); $('photosDone').click(); await wait(100);
+    await check($('finished').hidden, 'old video dropped after a change');
+    document.querySelector('#album .back').click(); await until(() => screen() === 'home'); await wait(300);
+    await check($('albums').textContent.includes('2 张照片，1 段视频'), 'home shows the change');
+    // nothing usable
+    chosen = [new File(['x'], 'bad.jpg', { type: 'image/jpeg' })]; $('new').click(); await wait(800);
+    await check(screen() === 'home' && message().includes('打不开'), 'broken photo explained', message());
+    // sideways photos, then the limit of five
+    const wide = await photo(5, 1200, 900);
+    for (let i = 0; i < 4; i++) {
+      await pick('new', [wide]);
+      if (!i) { await wait(700); await check($('stage').width === 720 && $('stage').height === 540, 'sideways photos give a sideways album'); }
+      document.querySelector('#album .back').click(); await until(() => screen() === 'home'); await until(() => $('albums').children.length === i + 2, 5);
+    }
+    $('new').click(); await wait(200);
+    await check(screen() === 'home' && message().includes('最多'), 'limit of five explained', message());
+    const del = () => $('albums').querySelector('li > .second').click();
+    del(); await wait(100); $('askNo').click(); await wait(200); await check($('albums').children.length === 5, 'delete can be refused');
+    del(); await wait(100); $('askYes').click(); await until(() => $('albums').children.length === 4, 3); await check($('albums').children.length === 4, 'delete works');
+    const r = await report(); await check(r.saved === 'ok' && !r.preview?.includes('failed'), 'report is healthy', `albums=${r.albums} preview=${r.preview} lastError=${r.lastError}`);
+    await send('end');
+  }
+}
+main().catch(e => send(`FAIL ${e.name} ${e.message} on ${screen()}`));

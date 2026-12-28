@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>苏姨的视频相册</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="视频相册">
+<meta name="theme-color" content="#fff8ea">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<input id="pick" type="file" accept="image/*,video/*" multiple tabindex="-1" aria-hidden="true">
+
+<main id="home" class="screen">
+  <h1>苏姨的视频相册</h1>
+  <button id="new" class="huge">新建相册</button>
+  <p class="hint">点一下，选照片和视频，相册就做好了。</p>
+  <p class="message" role="alert" hidden></p>
+  <section id="recent" hidden>
+    <h2>最近的相册</h2>
+    <ul id="albums" class="grid"></ul>
+  </section>
+  <footer>
+    <p id="offline" role="status">正在准备离线使用……</p>
+    <button id="update" class="second" hidden>有新版本，点这里更新</button>
+    <button id="openCheck" class="second">检查</button>
+  </footer>
+</main>
+
+<main id="loading" class="screen" hidden>
+  <h1>正在准备照片</h1>
+  <p id="loadingText" class="big" role="status"></p>
+  <progress id="loadingBar" max="1" value="0"></progress>
+</main>
+
+<main id="album" class="screen" hidden>
+  <header><button class="back">返回</button><h1>看相册</h1></header>
+  <canvas id="stage" role="img" aria-label="相册预览"></canvas>
+  <p class="message" role="alert" hidden></p>
+  <div class="row">
+    <button id="play" class="second">播放</button>
+    <button id="edit" class="second">改照片</button>
+  </div>
+  <button id="finished" class="second" hidden>看做好的视频</button>
+  <p class="hint">喜欢的话，点下面的“制作视频”。</p>
+  <div class="bottom"><button id="make">制作视频</button></div>
+</main>
+
+<main id="photos" class="screen" hidden>
+  <header><button class="back">返回</button><h1>改照片</h1></header>
+  <p id="count" class="big" role="status"></p>
+  <button id="add" class="second">再加照片和视频</button>
+  <p class="message" role="alert" hidden></p>
+  <button id="undo" class="second" hidden>放回来</button>
+  <ol id="chosen" class="grid"></ol>
+  <div class="bottom"><button id="photosDone">好了</button></div>
+</main>
+
+<main id="making" class="screen" hidden>
+  <h1>正在制作视频</h1>
+  <canvas id="work" aria-hidden="true"></canvas>
+  <progress id="bar" max="1" value="0"></progress>
+  <p id="percent" class="big" role="status"></p>
+  <p class="hint">请等一等，不要离开这个画面。</p>
+  <button id="cancel" class="second">不做了</button>
+</main>
+
+<main id="done" class="screen" hidden>
+  <header><button class="back">返回</button><h1>视频做好了</h1></header>
+  <div id="player"></div>
+  <p class="message" role="alert" hidden></p>
+  <p class="hint">点“保存到照片”，再选“存储视频”。</p>
+  <div class="bottom"><button id="save">保存到照片</button></div>
+</main>
+
+<main id="check" class="screen" hidden>
+  <header><button class="back">返回</button><h1>检查</h1></header>
+  <button id="copy" class="second">复制检查报告</button>
+  <p class="message" role="alert" hidden></p>
+  <pre id="report"></pre>
+</main>
+
+<dialog id="ask"><p id="askText"></p><button id="askYes"></button><button id="askNo" class="second"></button></dialog>
+
+<script src="precache.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

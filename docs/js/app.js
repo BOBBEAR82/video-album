@@ -1,0 +1,437 @@
+import { DEFAULT_THEME, SIZES, THEMES, bestRatio } from './themes.js';
+import { importFile, keyOf } from './media.js';
+import { Preview, inspect, makeVideo } from './movie.js';
+import { setUpOffline } from './offline.js';
+import * as store from './store.js';
+
+const MAX_ALBUMS = 5;
+const ICLOUD = '照片可能还在 iCloud 里。请连上网络，再选一次。';
+const $ = id => document.getElementById(id);
+const report = { version: self.PRECACHE.version };
+const note = error => { report.lastError = `${error?.name}: ${error?.message}`; console.error(error); };
+
+// ---------- Screens ----------
+
+let screenName = 'home';
+function show(name) {
+  screenName = name;
+  for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== name;
+  say('');
+  scrollTo(0, 0);
+}
+// Shows a message on the current screen. An empty text clears it.
+function say(text, good = false) {
+  const box = document.querySelector(`#${screenName} .message`);
+  if (!box) return;
+  box.textContent = text; box.hidden = !text;
+  box.classList.toggle('good', good);
+  if (text) box.scrollIntoView({ block: 'center' });
+}
+function ask(text, yes, no) {
+  $('askText').textContent = text; $('askYes').textContent = yes; $('askNo').textContent = no;
+  const box = $('ask');
+  return new Promise(resolve => {
+    const finish = answer => { box.onclose = null; box.close(); resolve(answer); };
+    $('askYes').onclick = () => finish(true);
+    $('askNo').onclick = () => finish(false);
+    box.onclose = () => resolve(false);
+    box.showModal();
+  });
+}
+
+// ---------- Sound ----------
+
+let audio = null;
+// iPhone only allows sound that starts from a tap, so call this inside taps.
+function unlockSound() {
+  try {
+    // Play even when the phone's silent switch is on, like a video app.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    audio ??= new AudioContext({ sampleRate: 48000 });
+    audio.resume().catch(() => {});
+  } catch (error) { note(error); }
+}
+async function soundReady() {
+  if (!audio) return false;
+  audio.resume().catch(() => {});
+  for (let i = 0; i < 10 && audio.state !== 'running'; i++) await new Promise(r => setTimeout(r, 50));
+  return audio.state === 'running';
+}
+
+// ---------- Album ----------
+
+let album = null;      // { id, created, theme, items }
+let removed = null;    // the last item taken out, for undo
+let saving = Promise.resolve(), saveFailed = false;
+// Shown on the next screen that can show a message, so it is never missed.
+function warnSave() {
+  if (!saveFailed || !document.querySelector(`#${screenName} .message`)) return;
+  saveFailed = false;
+  say('手机空间可能不够，相册没有保存好。请先删除一个旧相册。');
+}
+
+const recordOf = a => ({
+  id: a.id, created: a.created, updated: Date.now(), theme: a.theme,
+  order: a.items.map(i => i.id), thumb: a.items[0]?.thumb,
+  photos: a.items.filter(i => i.kind === 'photo').length,
+});
+// Saves in the background, in order, so the screen never waits for storage.
+function save(run) {
+  saving = saving.then(run).then(
+    () => { report.saved = 'ok'; },
+    error => {
+      note(error); report.saved = `failed ${error?.name}`;
+      saveFailed = true; warnSave();
+    });
+  return saving;
+}
+function saveAlbum(target = album) { const record = recordOf(target); return save(() => store.saveAlbum(record)); }
+async function dropOldVideo(id) {
+  if (finished?.albumId !== id) return;
+  finished = null;
+  await save(() => store.deleteOther('video'));
+}
+const countText = (photos, clips) =>
+  [photos && `${photos} 张照片`, clips && `${clips} 段视频`].filter(Boolean).join('，') || '还没有照片';
+
+// ---------- Home ----------
+
+let homeUrls = [];
+async function goHome() {
+  stopPreview();
+  // An album with nothing left in it has nothing to keep.
+  if (album && !album.items.length) { const empty = recordOf(album); await save(() => store.deleteAlbum(empty)); }
+  album = null; removed = null;
+  show('home');
+  await drawHome();
+}
+async function drawHome() {
+  await saving;
+  let albums = [];
+  try { albums = await store.listAlbums(); } catch (error) { note(error); }
+  report.albums = albums.length;
+  homeUrls.forEach(url => URL.revokeObjectURL(url));
+  homeUrls = [];
+  $('recent').hidden = !albums.length;
+  $('albums').replaceChildren(...albums.map(record => {
+    const row = document.createElement('li'), open = document.createElement('button'), del = document.createElement('button');
+    const day = new Date(record.created), text = document.createElement('span');
+    text.textContent = `${day.getMonth() + 1}月${day.getDate()}日`;
+    const count = document.createElement('span');
+    count.textContent = countText(record.photos, record.order.length - record.photos);
+    open.className = 'open';
+    open.append(thumb(record.thumb, homeUrls), text, count);
+    open.onclick = () => { unlockSound(); openAlbum(record); };
+    del.className = 'second'; del.textContent = '删除';
+    del.setAttribute('aria-label', `删除${text.textContent}的相册`);
+    del.onclick = async () => {
+      if (!await ask('要删除这个相册吗？手机“照片”里的照片不会删除。', '删除', '不删除')) return;
+      await dropOldVideo(record.id);
+      await save(() => store.deleteAlbum(record));
+      await drawHome();
+    };
+    row.append(open, del);
+    return row;
+  }));
+  return albums;
+}
+function thumb(blob, urls) {
+  const picture = document.createElement(blob ? 'img' : 'div');
+  if (blob) { picture.src = URL.createObjectURL(blob); picture.alt = ''; urls.push(picture.src); }
+  else picture.className = 'blank';
+  return picture;
+}
+let opening = false;
+async function openAlbum(record) {
+  if (opening) return;
+  opening = true;
+  try {
+    const items = await store.loadItems(record.order);
+    if (!items.length) throw new Error('album has no items');
+    album = { id: record.id, created: record.created, theme: THEMES[record.theme] ? record.theme : DEFAULT_THEME, items };
+    goAlbum();
+    if (items.length < record.order.length) say('有几张照片没有找到，其他的都在。');
+  } catch (error) {
+    note(error); say('这个相册打不开。请再点一次。');
+  } finally { opening = false; }
+}
+
+// ---------- Choosing photos ----------
+
+let pickFor = 'new', pickTimer = 0, importing = false;
+async function choose(target) {
+  unlockSound();
+  if (importing) return;
+  if (target === 'new' && $('albums').children.length >= MAX_ALBUMS) {
+    say(`最多可以放 ${MAX_ALBUMS} 个相册。请先删除一个旧的。`);
+    return;
+  }
+  pickFor = target;
+  say(navigator.onLine ? '' : '现在没有网络。只能选已经存在手机里的照片。');
+  $('pick').click();
+  clearTimeout(pickTimer);
+  // Photos kept only in iCloud need a network. iPhone may then return nothing at all.
+  pickTimer = setTimeout(() => { if (!importing) say('还没有收到照片。如果已经选好了，' + ICLOUD); }, 20000);
+}
+$('pick').addEventListener('cancel', () => { clearTimeout(pickTimer); say(''); });
+$('pick').addEventListener('change', async event => {
+  clearTimeout(pickTimer);
+  const files = [...event.target.files];
+  event.target.value = '';
+  if (!files.length || importing) return;
+  importing = true;
+  const isNew = pickFor === 'new', started = performance.now();
+  const target = isNew ? { id: crypto.randomUUID(), created: Date.now(), theme: DEFAULT_THEME, items: [] } : album;
+  const failed = [];
+  let repeated = 0;
+  stopPreview();
+  show('loading');
+  for (const [i, file] of files.entries()) {
+    $('loadingText').textContent = `第 ${i + 1} 个，共 ${files.length} 个`;
+    $('loadingBar').value = i / files.length;
+    if (target.items.some(item => item.key === keyOf(file))) { repeated++; continue; }
+    try {
+      const item = await store.withLimit(importFile(file), 30000);
+      target.items.push(item);
+      // Save the photo first and the list after it, so the list never points to a missing photo.
+      save(() => store.saveItem(item));
+      saveAlbum(target);
+    } catch (error) { failed.push(`${file.type || '?'}: ${error.message}`); }
+  }
+  importing = false;
+  report.media = target.items.map(i => i.info);
+  report.importSeconds = +((performance.now() - started) / 1000).toFixed(1);
+  if (failed.length) report.importFailed = failed; else delete report.importFailed;
+  const problems = [];
+  if (failed.length) problems.push(`有 ${failed.length} 个打不开。${ICLOUD}`);
+  if (!target.items.length) { album = null; await drawHome(); show('home'); say(problems.join('')); return; }
+  album = target;
+  if (!isNew) await dropOldVideo(album.id);
+  if (isNew) goAlbum();
+  else { goPhotos(); if (repeated) problems.push(`有 ${repeated} 个已经选过，没有重复添加。`); }
+  if (problems.length) say(problems.join(''));
+});
+
+// ---------- Preview ----------
+
+let preview = null;
+function stopPreview() { preview?.stop(); preview = null; }
+
+const PLAY_TEXT = { playing: '暂停', paused: '播放', ended: '再看一遍', failed: '再看一遍', new: '播放' };
+function goAlbum() {
+  show('album');
+  $('finished').hidden = finished?.albumId !== album.id;
+  startPreview();
+  warnSave();
+}
+async function startPreview() {
+  stopPreview();
+  const [w, h] = SIZES[bestRatio(album.items)], stage = $('stage'), token = album;
+  // Half size is sharp enough on her screen and keeps the preview smooth.
+  stage.width = w / 2; stage.height = h / 2;
+  const sound = await soundReady();
+  if (screenName !== 'album' || album !== token) return;
+  stopPreview();
+  const mine = preview = new Preview(stage, album.items, THEMES[album.theme], sound ? audio : null, state => {
+    if (preview !== mine) return;
+    $('play').textContent = state === 'playing' && !mine.sound ? '打开声音' : PLAY_TEXT[state];
+    report.preview = `${state} sound=${!!mine.sound} frames=${mine.frames}`;
+    if (state === 'failed') { note(mine.error); say('预览放不出来。可以再试一次，或者直接制作视频。'); }
+  });
+  $('play').textContent = PLAY_TEXT.new;
+  mine.play();
+}
+$('play').onclick = () => {
+  unlockSound(); say('');
+  if (preview?.state === 'playing' && preview.sound) preview.pause();
+  else if (preview?.state === 'paused' && preview.sound) preview.resume();
+  else startPreview();
+};
+$('edit').onclick = () => { stopPreview(); goPhotos(); };
+
+// ---------- Changing photos ----------
+
+let chosenUrls = [];
+function goPhotos() { removed = null; $('undo').hidden = true; show('photos'); drawChosen(); }
+function drawChosen() {
+  const { items } = album, photos = items.filter(i => i.kind === 'photo').length;
+  $('count').textContent = countText(photos, items.length - photos);
+  chosenUrls.forEach(url => URL.revokeObjectURL(url));
+  chosenUrls = [];
+  $('chosen').replaceChildren(...items.map((item, i) => {
+    const row = document.createElement('li'), label = document.createElement('p'), button = document.createElement('button');
+    label.textContent = `第 ${i + 1} 个，${item.kind === 'photo' ? '照片' : '视频'}`;
+    button.className = 'second'; button.textContent = '拿掉';
+    button.setAttribute('aria-label', `拿掉${label.textContent}`);
+    button.onclick = () => {
+      removed = { item, index: i };
+      album.items = items.filter(other => other !== item);
+      changed(() => store.deleteItem(item.id));
+      $('undo').hidden = false;
+      $('undo').scrollIntoView({ block: 'center' });
+    };
+    row.append(thumb(item.thumb, chosenUrls), label, button);
+    return row;
+  }));
+}
+function changed(storeItem) {
+  say(''); drawChosen(); dropOldVideo(album.id); saveAlbum(); save(storeItem);
+}
+$('undo').onclick = () => {
+  if (!removed) return;
+  const { item, index } = removed;
+  album.items = album.items.toSpliced(index, 0, item);
+  removed = null; $('undo').hidden = true;
+  // Put the photo back before the list mentions it again.
+  save(() => store.saveItem(item));
+  changed(() => {});
+};
+function leavePhotos() {
+  if (!album.items.length) { say('请先加照片或视频。'); return; }
+  goAlbum();
+}
+$('photosDone').onclick = () => { unlockSound(); leavePhotos(); };
+
+// ---------- Making the video ----------
+
+let job = null, lock = null, finished = null;   // finished: { albumId, blob, poster }
+async function keepAwake() {
+  try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
+}
+$('make').onclick = async () => {
+  if (job) return;
+  stopPreview();
+  const mine = job = { abort: new AbortController(), leftApp: false, last: Date.now() }, target = album;
+  const [w, h] = SIZES[bestRatio(target.items)], canvas = $('work'), started = performance.now();
+  canvas.width = w; canvas.height = h;
+  let poster = '', watch = 0;
+  const progress = value => {
+    if (value > 0 && !poster) poster = canvas.toDataURL('image/jpeg', 0.8);
+    mine.last = Date.now();
+    $('bar').value = value;
+    $('percent').textContent = `${Math.floor(value * 100)}%`;
+  };
+  progress(0);
+  show('making');
+  keepAwake();
+  try {
+    // If nothing moves for a while (for example after leaving the app), stop instead of waiting forever.
+    const stuck = new Promise((_, reject) => {
+      watch = setInterval(() => {
+        if (document.hidden) mine.last = Date.now();
+        else if (Date.now() - mine.last > 20000) reject(new Error('no progress'));
+      }, 1000);
+      mine.abort.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')));
+    });
+    const blob = await Promise.race([makeVideo(target.items, THEMES[target.theme], canvas, progress, mine.abort.signal), stuck]);
+    report.make = { seconds: +((performance.now() - started) / 1000).toFixed(1), leftApp: mine.leftApp, ...await inspect(blob) };
+    finished = { albumId: target.id, blob, poster };
+    const video = finished;
+    save(() => store.setOther('video', video));
+    goDone();
+  } catch (error) {
+    const cancelled = error.name === 'AbortError';
+    mine.abort.abort();
+    if (!cancelled) { note(error); report.make = { failed: `${error.name}: ${error.message}`, leftApp: mine.leftApp }; }
+    goAlbum();
+    if (!cancelled) say(mine.leftApp ? '刚才离开了画面，视频没有做完。请再点一次“制作视频”。' : '视频没有做成。请再点一次“制作视频”。');
+  } finally {
+    clearInterval(watch);
+    lock?.release().catch(() => {});
+    lock = job = null;
+    if ($('ask').open) $('ask').close();
+  }
+};
+$('cancel').onclick = async () => {
+  const mine = job;
+  if (mine && await ask('要停止制作吗？照片都会留着。', '停止', '继续制作') && job === mine) mine.abort.abort();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (job) job.leftApp = true; preview?.pause(); } else if (job) keepAwake();
+});
+
+// ---------- Saving to Photos ----------
+
+let videoUrl = null, videoFile = null;
+function goDone() {
+  stopPreview();
+  show('done');
+  if (videoUrl) URL.revokeObjectURL(videoUrl);
+  videoFile = new File([finished.blob], 'xiangce.mp4', { type: 'video/mp4' });
+  videoUrl = URL.createObjectURL(videoFile);
+  // Always a new player: a player that is still loading can get stuck when reused.
+  const player = document.createElement('video');
+  player.controls = player.playsInline = true; player.preload = 'metadata'; player.poster = finished.poster;
+  report.player = 'loading';
+  player.onloadedmetadata = () => { report.player = `ready ${player.duration.toFixed(1)}s`; };
+  player.onplaying = () => { report.player = 'played'; };
+  player.onerror = () => { report.player = `error ${player.error?.code}`; };
+  player.src = videoUrl;
+  $('player').replaceChildren(player);
+}
+$('finished').onclick = goDone;
+$('save').onclick = async () => {
+  try {
+    if (navigator.canShare?.({ files: [videoFile] })) {
+      await navigator.share({ files: [videoFile] });
+      report.share = 'completed';
+      say('好了。请到“照片”里看看。', true);
+    } else {
+      const link = document.createElement('a');
+      link.href = videoUrl; link.download = videoFile.name; link.click();
+      report.share = 'downloaded';
+    }
+  } catch (error) {
+    report.share = error.name;
+    if (error.name === 'AbortError') say('还没有保存。可以再点一次。');
+    else { note(error); say('没有保存成功。请再点一次。'); }
+  }
+};
+
+// ---------- Buttons ----------
+
+$('new').onclick = () => choose('new');
+$('add').onclick = () => choose('add');
+const back = { album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
+function leavePhotosOrHome() { if (album.items.length) goAlbum(); else goHome(); }
+for (const button of document.querySelectorAll('.back')) button.onclick = () => { unlockSound(); back[screenName](); };
+
+// ---------- Checking this phone ----------
+
+async function drawReport() {
+  report.browser = navigator.userAgent;
+  report.homeScreen = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  report.sound = audio?.state ?? 'not started';
+  try {
+    report.persisted = await navigator.storage.persisted();
+    const e = await navigator.storage.estimate();
+    report.storage = `${(e.usage / 1e6).toFixed(0)} MB used of ${(e.quota / 1e6).toFixed(0)} MB`;
+  } catch (error) { report.storage = error.name; }
+  $('report').textContent = JSON.stringify(report, null, 1);
+}
+$('openCheck').onclick = async () => { await drawReport(); show('check'); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('report').textContent); say('已经复制。', true); }
+  catch { say('没有复制成功，请截屏。'); }
+};
+
+// ---------- Start ----------
+
+setUpOffline(apply => {
+  $('update').hidden = false;
+  $('update').onclick = async () => { await saving; apply(); };
+}).then(
+  () => { report.offline = 'all files verified'; $('offline').textContent = '可以离线使用了'; $('offline').classList.add('ok'); },
+  error => { report.offline = `failed: ${error.message}`; $('offline').textContent = '还不能离线使用。请连上网络，再打开一次。'; });
+navigator.storage?.persist?.().catch(() => {});
+(async () => {
+  try {
+    // Goes through the same queue as saving, so it can never remove a photo that is being saved.
+    saving = saving.then(store.tidy).catch(note);
+    await saving;
+    const saved = await store.getOther('video');
+    // Only use it if nothing newer was made while loading.
+    if (saved && !finished) finished = saved;
+  } catch (error) { note(error); }
+  if (screenName === 'home') await drawHome();
+})();

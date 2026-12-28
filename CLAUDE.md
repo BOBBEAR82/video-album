@@ -153,7 +153,7 @@ Never add: social feeds, ads, subscriptions or accounts.
 ## Things I need to provide
 
 - [x] Both iPhone models (see `CLAUDE.local.md`)
-- [ ] Her iOS version
+- [x] Both iOS versions (see `CLAUDE.local.md`)
 - [ ] Help video recording
 - [ ] Approval of the music tracks Claude shortlists; record source and licence in `MUSIC_LICENSES.md`
 - [ ] An app icon idea or photo

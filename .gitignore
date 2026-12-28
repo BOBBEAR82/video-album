@@ -1,0 +1,16 @@
+# Private details
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Family photos and videos must never be committed
+/private-media/
+*.heic
+*.HEIC
+*.mov
+*.MOV
+*.jpg
+*.JPG
+*.jpeg
+*.JPEG
+
+.DS_Store

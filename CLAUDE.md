@@ -105,12 +105,13 @@ One tap sets transitions, pacing, colour, title style and default music.
 - Host on GitHub Pages over HTTPS. Use relative paths so it works under a repository subpath.
 - Service worker caches the whole app, including all music. Show 可以离线使用了 only when every file is verified as cached.
 - IndexedDB for albums and media. Request persistent storage, and handle storage-full errors.
-- Generate the video on the phone. Compare WebCodecs plus an MP4 muxer against canvas plus MediaRecorder on a real iPhone before choosing. Output must be an MP4 that Apple Photos accepts.
+- Generate the video on the phone with WebCodecs and Mediabunny (MPL-2.0, bundled). Chosen after a real iPhone test: 9.1 s against 25.4 s for MediaRecorder on a 25 s album, with steadier frames and a smaller file. Output must be an MP4 that Apple Photos accepts.
 
 ### iPhone risks to check
 
-- Confirm support for each video, audio and canvas API on BOTH phones. Do not assume canvas `filter` works in Safari.
+- Confirm support for each video, audio and canvas API on BOTH phones. Canvas `filter` does not work on iPhone (tested on iOS 27.0.1).
 - Memory: downscale large photos on import and process items one at a time.
+- Photos kept only in iCloud (Optimize iPhone Storage) probably cannot be picked offline. Never leave a disabled button unexplained: say why and what to do, and keep the photos that did load.
 - Keep the screen awake while generating. If she leaves the app and generation stops, recover cleanly.
 - Saving through the share sheet needs a fresh tap, so do not trigger it automatically after generation.
 - Test HEIC photos, HEVC and HDR clips, and portrait rotation.
@@ -118,7 +119,7 @@ One tap sets transitions, pacing, colour, title style and default music.
 
 ## Build order
 
-1. **Proof first:** on a real iPhone, make a video from 3 photos, 1 clip and 1 track, then save it to Photos in airplane mode. Do not build further until this works.
+1. **Proof first:** on a real iPhone, make a video from 3 photos, 1 clip and 1 track, then save it to Photos in airplane mode. Do not build further until this works. Result: passed on my iPhone from the Home Screen icon; not yet run on hers.
 2. Full main flow with one theme, including the instant preview.
 3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice.
 4. Reordering, photo edits and clip trimming.

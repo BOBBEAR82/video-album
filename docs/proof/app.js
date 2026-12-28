@@ -7,6 +7,7 @@ let items = [], result = null, resultUrl = null, job = null;
 function showReport() { $('report').textContent = JSON.stringify(report, null, 1); }
 function showError(text, error) {
   $('error').textContent = text; $('error').hidden = false;
+  $('error').scrollIntoView({ block: 'center' });
   if (error) { report.lastError = `${error.name}: ${error.message}`; console.error(error); showReport(); }
 }
 
@@ -113,7 +114,31 @@ async function checkPhone() {
 
 // ---------- Step 1: pick ----------
 
+// Photos kept only in iCloud need a network. iPhone may then return nothing at all,
+// so explain this if no photos arrive a while after the picker was opened.
+const ICLOUD = '照片可能还在 iCloud 里。请连上网络，再选一次。';
+const IMPORT_LIMIT = 30000;
+let pickTimer = 0;
+$('pick').addEventListener('click', () => {
+  clearTimeout(pickTimer);
+  $('error').hidden = true;
+  if (!navigator.onLine) $('picked').textContent = '现在没有网络。只能选已经存在手机里的照片。';
+  pickTimer = setTimeout(() => {
+    report.pickerReturnedNothing = true; showReport();
+    $('picked').textContent = '还没有收到照片。如果已经选好了，' + ICLOUD;
+  }, 15000);
+});
+$('pick').addEventListener('cancel', () => { clearTimeout(pickTimer); $('picked').textContent = '没有选照片。可以再点一次。'; });
+
+function withLimit(promise) {
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('took too long')), IMPORT_LIMIT); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
 $('pick').addEventListener('change', async event => {
+  clearTimeout(pickTimer);
+  delete report.pickerReturnedNothing;
   const files = [...event.target.files];
   event.target.value = '';
   if (!files.length || job) return;
@@ -123,7 +148,7 @@ $('pick').addEventListener('change', async event => {
   for (const [i, file] of files.entries()) {
     $('picked').textContent = `正在准备第 ${i + 1} 个，共 ${files.length} 个……`;
     const isClip = file.type.startsWith('video/') || /\.(mov|mp4|m4v)$/i.test(file.name);
-    try { next.push(await (isClip ? importClip : importPhoto)(file)); }
+    try { next.push(await withLimit((isClip ? importClip : importPhoto)(file))); }
     catch (error) { failed.push(`${file.type || '?'}: ${error.message}`); }
   }
   items = next;
@@ -131,8 +156,8 @@ $('pick').addEventListener('change', async event => {
   report.importSeconds = +((performance.now() - started) / 1000).toFixed(1);
   if (failed.length) report.importFailed = failed; else delete report.importFailed;
   const photos = next.filter(i => i.kind === 'photo').length;
-  $('picked').textContent = `选好了：${photos} 张照片，${next.length - photos} 段视频。`;
-  if (failed.length) showError(`有 ${failed.length} 个打不开，已经跳过。`);
+  $('picked').textContent = next.length ? `选好了：${photos} 张照片，${next.length - photos} 段视频。` : '还没有可以用的照片。';
+  if (failed.length) showError(`有 ${failed.length} 个打不开${next.length ? '，已经跳过' : ''}。${ICLOUD}`);
   $('make').disabled = $('makeB').disabled = !next.length;
   showReport();
 });

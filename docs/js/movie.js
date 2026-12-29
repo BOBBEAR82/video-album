@@ -4,7 +4,8 @@ import {
   ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget,
   CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
 } from '../vendor/mediabunny.min.mjs';
-import { ART, layout, use } from './art.js';
+import { ART, layout, musicCredit, use } from './art.js';
+import { MUSIC as TRACKS } from './themes.js';
 import { freeCanvas, makeCanvas } from './media.js';
 
 const FPS = 30, RATE = 48000, CHUNK = 5;
@@ -94,7 +95,7 @@ class CardPage extends Page {
       for (const item of entry.items) if (item.blob || item.thumb) thumbs.push(await createImageBitmap(item.blob || item.thumb));
       this.base(entry.kind === 'title' && art.cover ? 'cover' : 'back');
       this.words = this.canvas(this.W, this.H);
-      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else art.end(thumbs); });
+      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else { art.end(thumbs); musicCredit(TRACKS[this.look.music]); } });
     } finally { thumbs.forEach(t => t.close()); }
   }
   draw(ctx, time) {

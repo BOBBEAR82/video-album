@@ -366,6 +366,12 @@ export const ART = {
     end: () => { burst(W / 2, H * .3, Math.min(120, H * .2), '#ffd977', 30); headline('来年再聚', '谢谢观看', H * .66, '#ffe08a', '#ffe9b8', 90, 8); } },
 };
 
+// The composer's name, small, at the bottom of the closing screen.
+export function musicCredit({ title, by }) {
+  const m = fitText(`音乐：${title}，${by}（CC BY 4.0）`, 19, { width: W - 60, lines: 1, weight: 500 }), w = m.width + 28;
+  box((W - w) / 2, H - 42, w, 30, 'rgba(20,10,5,.55)', 15); put(m, W / 2, H - 27, '#fff');
+}
+
 // ---------- Page layout ----------
 // Cuts the page into 1 to 3 cells. Tries every arrangement and keeps the one with the biggest pictures.
 const CELLS = {

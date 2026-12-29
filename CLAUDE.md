@@ -131,10 +131,10 @@ Some pages show two or three photos. Clips, and photos with captions, get their 
 
 1. **Proof first:** on a real iPhone, make a video from 3 photos, 1 clip and 1 track, then save it to Photos in airplane mode. Do not build further until this works. Result: passed on my iPhone from the Home Screen icon; not yet run on hers.
 2. Full main flow with one theme, including the instant preview. Built in `docs/` with 家庭聚会; passed on my iPhone. Saved albums and the limit of five came with it.
-3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice. Built with generated placeholder tunes; the choices work on my iPhone. The 12 approved designs passed in the simulator, not yet run on a real iPhone.
+3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice. The choices and the 12 approved designs work on my iPhone.
 4. Reordering, photo edits and clip trimming.
 5. Auto-save and recent albums.
-6. Full music library.
+6. Full music library. Started: one real track per look, 12 in all (`MUSIC_LICENSES.md`), added at my request before I listened. Still missing: 邓丽君-era feel, square dance, and at least 8 more tracks to choose from.
 7. Testing with her, then simplification.
 8. Record the help video once the screens are final, then test it offline.
 

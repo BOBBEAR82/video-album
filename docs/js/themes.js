@@ -25,6 +25,21 @@ export const THEMES = {
     { music: 'festival-3', photo: 3.2, fade: .9, through: '#2a0a2e', zoom: .02 }, // fireworks and scroll
   ] },
 };
+// Who made the music. Its licence, CC BY 4.0, asks us to say so: the closing screen and 检查 do.
+export const MUSIC = {
+  'family-1': { title: 'Cattails', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'family-2': { title: 'Evening', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'family-3': { title: 'Summer Rain', by: 'Shane Ivers', from: 'www.silvermansound.com' },
+  'friends-1': { title: 'Happy Alley', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'friends-2': { title: 'Super Friendly', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'friends-3': { title: 'Bossa Antigua', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'travel-1': { title: 'Guzheng City', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'travel-2': { title: 'Thatched Villagers', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'travel-3': { title: 'Ripples', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'festival-1': { title: 'Shenyang', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'festival-2': { title: 'All The Tea In China', by: 'Shane Ivers', from: 'www.silvermansound.com' },
+  'festival-3': { title: 'Imperial China Cinematic', by: 'Shane Ivers', from: 'www.silvermansound.com' },
+};
 export const DEFAULT_THEME = 'family';
 export const TITLES = ['新年快乐', '全家福', '生日快乐', '美好旅行', '老友相聚'];
 

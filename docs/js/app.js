@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, LENGTHS, SHAPES, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
+import { DEFAULT_THEME, LENGTHS, MUSIC, SHAPES, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
 import { importFile, keyOf } from './media.js';
 import { Preview, buildTimeline, inspect, makeVideo } from './movie.js';
 import { setUpOffline } from './offline.js';
@@ -524,6 +524,8 @@ function keepLog() {
   const { make, share, preview: smooth, media, importSeconds } = report;
   store.setOther('log', { make, share, preview: smooth, media, importSeconds }).catch(() => {});
 }
+$('credits').textContent = Object.values(MUSIC).map(m => `${m.title}，${m.by}，${m.from}`).join('\n')
+  + '\n\n都按 CC BY 4.0 许可使用（creativecommons.org/licenses/by/4.0），有的剪短了，音量也调整过。';
 async function drawReport() {
   report.browser = navigator.userAgent;
   report.homeScreen = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

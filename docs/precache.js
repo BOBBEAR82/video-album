@@ -1,11 +1,11 @@
 self.PRECACHE = {
- "version": "5379e4e97b",
+ "version": "9c038ac3e1",
  "files": {
   "icons/icon-180.png": "2d523bbb629c1a1166f99fb4a7089d380d476621fbd0dd5a6747a20e67bce28f",
   "icons/icon-192.png": "9be366d6146546ca1aa8a454a06b02390da50e0ffbfc210669971f888bdd2344",
   "icons/icon-512.png": "6bdcc735b9cd7f2fb9e257d2a97afca40c77655a357314d59460afadf8682ca6",
   "index.html": "5caa0f6f6f68017e9241689a0108c5470714b5326ab8d88f45d29bad473f205f",
-  "js/app.js": "fedddde2c30a4fa4c47161a495cf13d0d0a1536cfb1bef01f891055b0789c9b2",
+  "js/app.js": "62edbc363d2b70a2af6d65d9da988d3dc1bbc6ce132633dbd4b4b08051888047",
   "js/art.js": "6557482abe2a69d77c524e3cdd65854ab90f6e528c40eced381b8685e80850dc",
   "js/drag.js": "7a3072706a93128e9215e5ac49f394fb76d860ab58f040d3e3dfa1e757efe8b0",
   "js/edit.js": "5229375906c4a0acde98e41092f4cd36432d0336567d2e15d1624024a3cad871",
@@ -13,7 +13,7 @@ self.PRECACHE = {
   "js/media.js": "8a57a3cce8db71a631014ccd94415926d968bcca15f543f18be256f443ae0ea2",
   "js/movie.js": "7b522e0a123b259a5f918ba6d7b85c0097622ac00e9d032dbfcc2fc714d8f934",
   "js/offline.js": "466e125c625b5bcf13d7bcae20341d68429541e5045534b0eeafa9153999d6b8",
-  "js/store.js": "aa19bccb20b4c845a32a528b73b6ac2974da6724d1b547b000a7cc8b0a17f8a9",
+  "js/store.js": "cebc2e4cde912f5430a8c57dbb25fbfd11448c3b1d1e3e74f5f48c7232d8b4c3",
   "js/themes.js": "24399a9771064b1f8765fd91d2d4eb7f5460df10a2a6d297bf1b3efbdb1d2268",
   "manifest.webmanifest": "9379a4f38862bfb3ef8a551a1b3f6c99cb1d6722bba2310fe379fa2fb18a335c",
   "music/family-1.m4a": "0ca2b4afe04266c5f87cbd4c6fd6a1c70e22ebcf88b287edfa55c6fb568f52be",

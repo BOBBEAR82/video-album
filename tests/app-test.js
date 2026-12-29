@@ -246,6 +246,43 @@ async function main() {
     del(); await wait(100); $('askNo').click(); await wait(200); await check($('albums').children.length === 5, 'delete can be refused');
     del(); await wait(100); $('askYes').click(); await until(() => $('albums').children.length === 4, 3); await check($('albums').children.length === 4, 'delete works');
     const r = await report(); await check(r.saved === 'ok' && r.preview?.state !== 'failed' && r.make?.videoSeconds > 18, 'report is healthy', `albums=${r.albums} preview=${JSON.stringify(r.preview)} make=${JSON.stringify(r.make)} lastError=${r.lastError}`);
+    await wait(500); location.search = '?part=safe';
+  } else if (part === 'safe') {
+    // Everything that could lose her work, made to go wrong on purpose.
+    const home = async () => { document.querySelector('.screen:not([hidden]) .back').click(); await wait(100); if (screen() !== 'home') return home(); await wait(400); };
+    const open = async () => { await until(() => $('albums').children.length, 5); $('albums').querySelector('.open').click(); await until(() => screen() === 'album'); };
+    const captionScreen = async () => { $('edit').click(); await wait(100); await change(0); await press('写文字').catch(() => {}); if (screen() !== 'caption') await press('改文字'); await until(() => screen() === 'caption'); };
+    await open(); await captionScreen(); $('captionInput').value = '没有点好了'; document.querySelector('#caption .back').click(); await wait(100);
+    await check($('chosen').textContent.includes('没有点好了'), 'typed caption kept after going back');
+    $('photosDone').click(); await wait(100); $('toTitle').click(); $('titleInput').value = '写到一半';
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden;
+    await wait(300); await check(screen() === 'title', 'still on the title screen'); await home();
+    await check($('albums').children[0].textContent.includes('写到一半'), 'typed title kept when the app is left');
+    // the storage connection is lost
+    const tx = IDBDatabase.prototype.transaction; let lost = 0;
+    const lose = () => { IDBDatabase.prototype.transaction = function () { IDBDatabase.prototype.transaction = tx; lost++; throw new DOMException('Connection to Indexed Database server lost', 'UnknownError'); }; };
+    await open(); lose(); $('nextLook').click(); await wait(400); const style = $('lookText').textContent; await home(); await open();
+    await check(lost === 1 && $('lookText').textContent === style && !message(), 'saves again after losing the connection', style); await home();
+    // the album list cannot be read
+    await open(); await wait(100); IDBDatabase.prototype.transaction = () => { throw new DOMException('no', 'UnknownError'); };
+    await home(); await wait(300);
+    await check(message().includes('不是丢了'), 'unreadable list explained', message()); IDBDatabase.prototype.transaction = tx;
+    $('openCheck').click(); await until(() => screen() === 'check'); await home();
+    // the phone is full
+    const put = IDBObjectStore.prototype.put, count = $('albums').children.length;
+    IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    await open(); $('edit').click(); await wait(100); const items = $('chosen').children.length;
+    await pick('add', [await photo(9, 900, 1200)]); await wait(300);
+    await check($('chosen').children.length === items + 1 && message().includes('不要关掉'), 'full phone explained', message()); await home();
+    await check(message().includes('删除一个旧相册') && $('albums').textContent.includes(`${items + 1} 张照片`), 'unsaved photo still shown at home', message());
+    await open(); $('edit').click(); await wait(100); await check($('chosen').children.length === items + 1, 'unsaved photo still in the album'); await home();
+    IDBObjectStore.prototype.put = put;
+    $('albums').lastChild.querySelector('.second').click(); await wait(100); $('askYes').click(); await until(() => message().includes('都存好了'), 5);
+    await check(message().includes('都存好了') && $('albums').children.length === count - 1, 'saved after deleting an old album', message());
+    sessionStorage.items = items + 1; location.search = '?part=safest';
+  } else if (part === 'safest') {
+    await until(() => $('albums').children.length, 5); $('albums').querySelector('.open').click(); await until(() => screen() === 'album'); $('edit').click(); await wait(100);
+    await check($('chosen').children.length === +sessionStorage.items && !message(), 'and still there after closing', `${sessionStorage.items} ${message()}`);
     await send('end');
   }
 }

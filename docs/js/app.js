@@ -76,11 +76,13 @@ const plan = a => ({ items: a.items.map(i => trimmed(a, i)), look: lookOf(a), ph
 const stampOf = a => JSON.stringify([a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.items.map(i => [i.id, a.captions[i.id] || '', ...[i.edit || a.trims[i.id]].filter(Boolean)])]);
 let removed = null;    // the last item taken out, for undo
 let saving = Promise.resolve(), saveFailed = false;
+// What could not be saved yet, by id: { run, item or record }. It stays here, in use, until a later try works.
+const unsaved = new Map();
 // Shown on the next screen that can show a message, so it is never missed.
 function warnSave() {
   if (!saveFailed || !document.querySelector(`#${screenName} .message`)) return;
   saveFailed = false;
-  say('手机空间可能不够，相册没有保存好。请先删除一个旧相册。');
+  say('手机空间可能不够，刚才的还没有存好。请先不要关掉，回到首页，删除一个旧相册。');
 }
 
 const recordOf = a => ({
@@ -90,16 +92,31 @@ const recordOf = a => ({
   photos: a.items.filter(i => i.kind === 'photo').length,
 });
 // Saves in the background, in order, so the screen never waits for storage.
-function save(run) {
+function save(run, id, what) {
   saving = saving.then(run).then(
-    () => { report.saved = 'ok'; },
+    () => { report.saved = 'ok'; unsaved.delete(id); },
     error => {
       note(error); report.saved = `failed ${error?.name}`;
+      if (what) unsaved.set(id, { run, ...what });
       saveFailed = true; warnSave();
     });
   return saving;
 }
-function saveAlbum(target = album) { const record = recordOf(target); return save(() => store.saveAlbum(record)); }
+const saveItem = item => save(() => store.saveItem(item), item.id, { item });
+const deleteItem = id => save(() => store.deleteItem(id), id);
+function saveAlbum(target = album) { const record = recordOf(target); return save(() => store.saveAlbum(record), record.id, { record }); }
+async function deleteAlbum(record) {
+  await save(() => store.deleteAlbum(record));
+  for (const id of [record.id, ...record.order]) unsaved.delete(id);
+}
+// Tries again to save what is still waiting. True when that saved everything.
+async function saveAgain() {
+  await saving;
+  if (!unsaved.size) return false;
+  for (const [id, { run, ...what }] of [...unsaved]) save(run, id, what);
+  await saving;
+  return !unsaved.size;
+}
 async function dropOldVideo(id) {
   if (finished?.albumId !== id) return;
   finished = null;
@@ -114,15 +131,21 @@ let homeUrls = [];
 async function goHome() {
   stopPreview();
   // An album with nothing left in it has nothing to keep.
-  if (album && !album.items.length) { const empty = recordOf(album); await save(() => store.deleteAlbum(empty)); }
+  if (album && !album.items.length) { await deleteAlbum(recordOf(album)); }
   album = null; removed = null; before = null;
   show('home');
+  await saveAgain();
   await drawHome();
 }
 async function drawHome() {
   await saving;
   let albums = [];
-  try { albums = await store.listAlbums(); } catch (error) { note(error); }
+  try { albums = await store.listAlbums(); } catch (error) {
+    note(error);
+    if (screenName === 'home') say('相册暂时没有读出来，不是丢了。请把它关掉，再打开一次。');
+  }
+  const waiting = [...unsaved.values()].flatMap(u => u.record || []);
+  albums = [...waiting, ...albums.filter(a => !unsaved.get(a.id)?.record)].sort((x, y) => y.updated - x.updated);
   report.albums = albums.length;
   homeUrls.forEach(url => URL.revokeObjectURL(url));
   homeUrls = [];
@@ -141,8 +164,10 @@ async function drawHome() {
     del.onclick = async () => {
       if (!await ask('要删除这个相册吗？手机“照片”里的照片不会删除。', '删除', '不删除')) return;
       await dropOldVideo(record.id);
-      await save(() => store.deleteAlbum(record));
+      await deleteAlbum(record);
+      const done = await saveAgain();
       await drawHome();
+      if (done && screenName === 'home') say('刚才没有存好的，现在都存好了。', true);
     };
     row.append(open, del);
     return row;
@@ -160,8 +185,9 @@ async function openAlbum(record) {
   if (opening) return;
   opening = true;
   try {
-    const items = await store.loadItems(record.order);
-    if (!items.length) throw new Error('album has no items');
+    const found = new Map((await store.loadItems(record.order)).map(item => [item.id, item]));
+    const items = record.order.map(id => unsaved.get(id)?.item || found.get(id)).filter(Boolean);
+    if (!items.length) { note(new Error('album has no items')); say('这个相册里的照片找不到了。可以把它删除，再做一个新的。'); return; }
     album = { ...fresh(), id: record.id, created: record.created, items };
     // Only take over choices this version knows.
     if (THEMES[record.theme]) { album.theme = record.theme; if (THEMES[record.theme].looks[record.look]) album.look = record.look; }
@@ -214,7 +240,7 @@ $('pick').addEventListener('change', async event => {
       const item = await store.withLimit(importFile(file), 30000);
       target.items.push(item);
       // Save the photo first and the list after it, so the list never points to a missing photo.
-      save(() => store.saveItem(item));
+      saveItem(item);
       saveAlbum(target);
     } catch (error) { failed.push(`${file.type || '?'}: ${error.message}`); }
   }
@@ -389,7 +415,7 @@ function drawChosen(moved) {
     row.append(pictureOf(item), label, words, button('修改', () => editor.open(item)), button('拿掉', () => {
       removed = { item, index: i };
       album.items = items.filter(other => other !== item);
-      changed(() => store.deleteItem(item.id));
+      changed(); deleteItem(item.id);
       $('undo').hidden = false;
       $('undo').scrollIntoView({ block: 'center' });
     }));
@@ -405,13 +431,11 @@ function move(from, to) {
 dragToMove($('chosen'), move);
 const editor = setUpEditor({
   show, say, options, note,
-  keep: item => { saveAlbum(); return save(() => store.saveItem(item)); },
+  keep: item => { saveAlbum(); return saveItem(item); },
   trims: () => album.trims, keepTrims: () => saveAlbum(),
   caption: item => goCaption(item), captionOf: item => album.captions[item.id] || '', leave: item => goPhotos(item),
 });
-function changed(storeItem) {
-  say(''); drawChosen(); saveAlbum(); save(storeItem);
-}
+function changed() { say(''); drawChosen(); saveAlbum(); }
 let captionItem = null, captionUrls = [];
 function goCaption(item) {
   captionItem = item;
@@ -423,19 +447,26 @@ function goCaption(item) {
   $('captionClear').hidden = !album.captions[item.id];
 }
 function setCaption(text) {
+  if (text === (album.captions[captionItem.id] || '')) return;
   if (text) album.captions[captionItem.id] = text; else delete album.captions[captionItem.id];
-  saveAlbum(); goPhotos(captionItem);
+  saveAlbum();
 }
-$('captionUse').onclick = () => setCaption($('captionInput').value.trim());
-$('captionClear').onclick = () => setCaption('');
+// Keeps words she typed, even if she goes back or closes the app without tapping the button.
+function keepTyping() {
+  if (screenName === 'caption') setCaption($('captionInput').value.trim());
+  const title = $('titleInput').value.trim();
+  if (screenName === 'title' && title && title !== album.title) { album.title = title; saveAlbum(); }
+}
+$('captionUse').onclick = () => back.caption();
+$('captionClear').onclick = () => { setCaption(''); goPhotos(captionItem); };
 $('undo').onclick = () => {
   if (!removed) return;
   const { item, index } = removed;
   album.items = album.items.toSpliced(index, 0, item);
   removed = null; $('undo').hidden = true;
   // Put the photo back before the list mentions it again.
-  save(() => store.saveItem(item));
-  changed(() => {});
+  saveItem(item);
+  changed();
 };
 function leavePhotos() {
   if (!album.items.length) { say('请先加照片或视频。'); return; }
@@ -479,8 +510,12 @@ $('make').onclick = async () => {
     finished = { albumId: target.id, stamp, blob, poster };
     keepLog();
     const video = finished;
-    save(() => store.setOther('video', video));
     goDone();
+    // The album itself is safe, so this has its own message.
+    saving = saving.then(() => store.setOther('video', video)).catch(error => {
+      note(error);
+      if (screenName === 'done') say('手机空间可能不够。请现在就点“保存到照片”，不然关掉以后要重新制作。');
+    });
   } catch (error) {
     const cancelled = error.name === 'AbortError';
     mine.abort.abort();
@@ -499,7 +534,8 @@ $('cancel').onclick = async () => {
   if (mine && await ask('要停止制作吗？照片都会留着。', '停止', '继续制作') && job === mine) mine.abort.abort();
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (job) job.leftApp = true; preview?.pause(); } else if (job) keepAwake();
+  if (document.hidden) { keepTyping(); if (job) job.leftApp = true; preview?.pause(); }
+  else { if (job) keepAwake(); saveAgain(); }
 });
 
 // ---------- Saving to Photos ----------
@@ -544,7 +580,7 @@ $('save').onclick = async () => {
 
 $('new').onclick = () => choose('new');
 $('add').onclick = () => choose('add');
-const back = { theme: () => goAlbum(), title: () => goAlbum(), length: () => goAlbum(), shape: () => goAlbum(), caption: () => goPhotos(captionItem), one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
+const back = { theme: () => goAlbum(), title: () => { keepTyping(); goAlbum(); }, length: () => goAlbum(), shape: () => goAlbum(), caption: () => { keepTyping(); goPhotos(captionItem); }, one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
 function leavePhotosOrHome() { if (album.items.length) goAlbum(); else goHome(); }
 for (const button of document.querySelectorAll('.back')) button.onclick = () => { unlockSound(); back[screenName](); };
 

@@ -656,7 +656,7 @@ $('save').onclick = async () => {
     if (navigator.canShare?.({ files: [videoFile] })) {
       await navigator.share({ files: [videoFile] });
       report.share = 'completed'; keepLog();
-      say('好了。请到“照片”里看看。', true);
+      say('好了。视频在手机的“照片”里，可以从微信发给朋友。', true);
     } else {
       const link = document.createElement('a');
       link.href = videoUrl; link.download = videoFile.name; link.click();
@@ -673,7 +673,7 @@ $('save').onclick = async () => {
 
 $('new').onclick = () => choose('new');
 $('add').onclick = () => choose('add');
-const back = { theme: () => goAlbum(), music: () => { stopListening(); goAlbum(); }, title: () => { keepTyping(); goAlbum(); }, sub: () => { keepTyping(); goAlbum(); }, ending: () => { keepTyping(); goAlbum(); }, length: () => goAlbum(), effect: () => goAlbum(), shape: () => goAlbum(), caption: () => { keepTyping(); goPhotos(captionItem); }, one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
+const back = { theme: () => goAlbum(), music: () => { stopListening(); goAlbum(); }, title: () => { keepTyping(); goAlbum(); }, sub: () => { keepTyping(); goAlbum(); }, ending: () => { keepTyping(); goAlbum(); }, length: () => goAlbum(), effect: () => goAlbum(), shape: () => goAlbum(), caption: () => { keepTyping(); goPhotos(captionItem); }, one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome, help: goHome };
 function leavePhotosOrHome() { if (album.items.length) goAlbum(); else goHome(); }
 for (const button of document.querySelectorAll('.back')) button.onclick = () => { unlockSound(); back[screenName](); };
 
@@ -697,6 +697,8 @@ async function drawReport() {
   } catch (error) { report.storage = error.name; }
   $('report').textContent = JSON.stringify(report, null, 1);
 }
+$('openHelp').onclick = () => { for (const answer of document.querySelectorAll('#help details')) answer.open = false; show('help'); };
+for (const answer of document.querySelectorAll('#help details')) answer.ontoggle = () => { if (answer.open) answer.scrollIntoView({ block: 'nearest' }); };
 $('openCheck').onclick = async () => { await drawReport(); show('check'); };
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('report').textContent); say('已经复制。', true); }

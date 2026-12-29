@@ -145,7 +145,7 @@ Every photo and clip gets a page of its own, never two on one screen (my decisio
 5. Auto-save and recent albums. Built: typed words are kept without confirming, a full phone or a lost storage connection no longer loses work. Looks good on my iPhone; the storage failures were only simulated.
 6. Full music library. Built: 28 tracks (`MUSIC_LICENSES.md`) and a 音乐 screen where one tap plays and chooses a track. A new style brings its own music. No free track with a true 邓丽君 feel was found. Music and effects look good on my iPhone.
 7. Testing with her, then simplification.
-8. Record the help video once the screens are final, then test it offline.
+8. Help. Built: a 帮助 button on the home screen, five steps with pictures of the buttons, and answers to common questions, all offline. Still to do: record the help video once the screens are final, add it to that page, then test it offline.
 
 ## Acceptance tests
 

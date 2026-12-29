@@ -19,8 +19,9 @@
 <main id="home" class="screen">
   <h1>苏姨的视频相册</h1>
   <button id="new" class="huge">新建相册</button>
-  <p class="hint">点一下，选照片和视频，相册就做好了。</p>
+  <p class="hint">点一下，选“照片图库”。挑好照片，再点右上角蓝色的勾。</p>
   <p class="message" role="alert" hidden></p>
+  <button id="openHelp" class="second">帮助</button>
   <section id="recent" hidden>
     <h2>最近的相册</h2>
     <ul id="albums" class="grid"></ul>
@@ -136,6 +137,7 @@
 
 <main id="shape" class="screen" hidden>
   <header><button class="back">返回</button><h1>选形状</h1></header>
+  <p class="hint">视频画面的形状。不知道选哪个，就点“按照片自动选”。</p>
   <div id="shapes" class="shapes"></div>
 </main>
 
@@ -167,8 +169,32 @@
   <header><button class="back">返回</button><h1>视频做好了</h1></header>
   <div id="player"></div>
   <p class="message" role="alert" hidden></p>
-  <p class="hint">点“保存到照片”，再选“存储视频”。</p>
+  <p class="hint">点“保存到照片”，再点“保存视频”。</p>
   <div class="bottom"><button id="save">保存到照片</button></div>
+</main>
+
+<main id="help" class="screen" hidden>
+  <header><button class="back">返回</button><h1>帮助</h1></header>
+  <p class="big">做一个视频相册，只要五步：</p>
+  <ol class="steps">
+    <li><p>点“新建相册”，再点“照片图库”。</p><i class="pic main">新建相册</i></li>
+    <li><p>点您喜欢的照片和视频，可以点很多个。选好了，点右上角蓝色的勾。</p><i class="pic tick">✓</i></li>
+    <li><p>相册会自己放给您看。想换个样子，就点“换个风格”。</p><i class="pic">换个风格</i></li>
+    <li><p>喜欢了，就点“制作视频”。做的时候不要离开。</p><i class="pic main">制作视频</i></li>
+    <li><p>点“保存到照片”，再点“保存视频”。以后在手机的“照片”里就能看到。</p><i class="pic main">保存到照片</i></li>
+  </ol>
+  <h2>别的问题，点一下看答案</h2>
+  <div class="answers">
+    <details name="answer"><summary>怎么发给微信里的朋友？</summary><p>先把视频保存到照片。</p><p>打开微信，点开朋友的名字。</p><p>点右下角的“＋”，再点“照片”。</p><p>选刚才的视频，点“发送”。</p></details>
+    <details name="answer"><summary>怎么写标题，换音乐？</summary><p>看相册的时候，用手指往上推，下面有“标题”和“音乐”。</p><p>这些都可以不改。</p></details>
+    <details name="answer"><summary>怎么换照片的顺序？</summary><p>看相册的时候，点最下面的“改照片，换顺序，写文字”。</p><p>按住照片不放，等它浮起来，再拖到新位置。</p></details>
+    <details name="answer"><summary>怎么拿掉一张照片？</summary><p>点“改照片，换顺序，写文字”，再点照片下面的“拿掉”。</p><p>点错了，就点“放回来”。手机里的照片不会少。</p></details>
+    <details name="answer"><summary>有的照片打不开？</summary><p>这些照片可能还在 iCloud 里，不在手机里。</p><p>请连上网络，再选一次。</p></details>
+    <details name="answer"><summary>听不到声音？</summary><p>如果看到“打开声音”，请点一下。</p><p>再按手机边上的音量键，把声音调大。</p></details>
+    <details name="answer"><summary>视频没有做完？</summary><p>做视频的时候离开了，就会停下来。</p><p>相册还在。打开它，再点一次“制作视频”。</p></details>
+    <details name="answer"><summary>没有网络，能用吗？</summary><p>能用。首页写着“可以离线使用了”，就不用网络。</p></details>
+    <details name="answer"><summary>手机说空间不够？</summary><p>在首页删除一个旧相册。</p><p>已经保存到照片里的视频，不会跟着删掉。</p></details>
+  </div>
 </main>
 
 <main id="check" class="screen" hidden>

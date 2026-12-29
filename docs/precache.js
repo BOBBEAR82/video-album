@@ -1,11 +1,11 @@
 self.PRECACHE = {
- "version": "58cb38b811",
+ "version": "1a4c151a1d",
  "files": {
   "icons/icon-180.png": "2d523bbb629c1a1166f99fb4a7089d380d476621fbd0dd5a6747a20e67bce28f",
   "icons/icon-192.png": "9be366d6146546ca1aa8a454a06b02390da50e0ffbfc210669971f888bdd2344",
   "icons/icon-512.png": "6bdcc735b9cd7f2fb9e257d2a97afca40c77655a357314d59460afadf8682ca6",
-  "index.html": "d6ba6e7de89b0b9ebdb26d238b3c52eb6ae7528169b9759efc322ea21d2ea93f",
-  "js/app.js": "c84acfdd4f262453ea37a46624bc755abe13b41f99d6e318eb9533f05b65b8c0",
+  "index.html": "a9aee86acab84369520374954751613bea59af52fceb35ca5100ca51fa62942e",
+  "js/app.js": "4fa3e52460072f5276e5c67c5600bd027cb88f949386c2b9dbb80e1950f3ac3b",
   "js/art.js": "d4d7f44c9ce4e038c3dc06cc1e2aaf9713fad68f16ca3a7f8ee84cbfb47071e5",
   "js/drag.js": "7a3072706a93128e9215e5ac49f394fb76d860ab58f040d3e3dfa1e757efe8b0",
   "js/edit.js": "5229375906c4a0acde98e41092f4cd36432d0336567d2e15d1624024a3cad871",
@@ -45,7 +45,7 @@ self.PRECACHE = {
   "music/travel-1.m4a": "21cd43bc331b5bd58feb4ca14e3f8bb1bc684da5e7e74bd8177490c76801349c",
   "music/travel-2.m4a": "2e876867135b453aa8e76738bc748341ace95264668408739c0d03b81db488e5",
   "music/travel-3.m4a": "978330f51723ea916be48068f345c2957c18c0e25700acf5934db97e30d5cd8a",
-  "style.css": "cea8d99da17ec7d14a12ea68b20f163c1c41b33dd7bd57c084f513d76bb9203b",
+  "style.css": "d10783cd2c1c32d20d9586fe7360642ab14a9fcdaf04f2141e0e2f2ec3904415",
   "vendor/mediabunny-LICENSE.txt": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
   "vendor/mediabunny.min.mjs": "e3792bdb58f6ea8de3d74a30b380057661a7621447a54df21090a0b3c8da8d8b"
  }

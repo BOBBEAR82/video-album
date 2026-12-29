@@ -80,6 +80,13 @@ async function main() {
   const leave = async () => { await done(); await until(() => screen() === 'photos', 5); };
   if (part === 'big') { await big(); return; }
   if (part === 'flow') {
+    // help: opens from home, names buttons that really exist, and one answer opens at a time
+    $('openHelp').click(); await wait(60); await check(screen() === 'help' && document.querySelectorAll('.steps li').length === 5, 'help opens');
+    const real = [...document.querySelectorAll('button')].map(b => b.textContent), shown = [...document.querySelectorAll('.pic:not(.tick)')].map(p => p.textContent);
+    await check(shown.length === 4 && shown.every(t => real.includes(t)), 'help shows real buttons', shown.join());
+    const [first, second] = document.querySelectorAll('#help summary'); first.click(); await wait(60); second.click(); await wait(60);
+    await check(!first.parentNode.open && second.parentNode.open, 'one answer at a time');
+    document.querySelector('#help .back').click(); await until(() => screen() === 'home'); await check(screen() === 'home', 'help goes back home');
     const p = [await photo(1, 900, 1200), await photo(2, 1200, 900), await photo(3, 900, 1200)], c = await clip(5);
     let t = performance.now();
     await pick('new', [p[0], c, p[1]]);

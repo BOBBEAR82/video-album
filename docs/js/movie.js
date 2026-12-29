@@ -17,30 +17,11 @@ const breathe = () => new Promise(resolve => setTimeout(resolve));
 // ---------- Timeline ----------
 
 const TITLE_SECONDS = 3.4, END_SECONDS = 3.2;
-const PAGE_SIZES = [1, 2, 1, 3];          // how many photos share a page, in turn
-const PAGE_TIMES = [0, 1, 1.5, 1.9];      // a page with more photos stays longer
-
-// Clips, and photos with words, always get a page of their own.
-function pagesOf(items, captions) {
-  const pages = [];
-  let turn = 0, open = null;
-  for (const item of items) {
-    const caption = captions[item.id] || '';
-    if (item.kind === 'clip' || caption) { pages.push({ kind: item.kind, items: [item], caption }); open = null; continue; }
-    if (!open) { open = { kind: 'photo', items: [], caption: '', room: PAGE_SIZES[turn++ % PAGE_SIZES.length] }; pages.push(open); }
-    open.items.push(item);
-    if (open.items.length === open.room) open = null;
-  }
-  return pages;
-}
-
 // An album is { items, look, photoSeconds, title, captions }.
 export function buildTimeline({ items, look, photoSeconds, title, captions = {} }) {
-  const parts = pagesOf(items, captions).map(page => ({
-    ...page, item: page.items[0],
-    seconds: page.kind === 'clip' ? page.items[0].seconds : photoSeconds * PAGE_TIMES[page.items.length],
-  }));
-  if (title) parts.unshift({ kind: 'title', items: items.slice(0, 2), title, seconds: TITLE_SECONDS });
+  // Every photo and clip gets a page of its own.
+  const parts = items.map(item => ({ kind: item.kind, items: [item], item, caption: captions[item.id] || '', seconds: item.kind === 'clip' ? item.seconds : photoSeconds }));
+  if (title) parts.unshift({ kind: 'title', items: items.slice(0, 1), title, seconds: TITLE_SECONDS });
   parts.push({ kind: 'end', items: items.slice(0, 1), seconds: END_SECONDS });
   let start = 0, fadeIn = 0;
   const timeline = parts.map((part, index) => {
@@ -58,8 +39,6 @@ export function buildTimeline({ items, look, photoSeconds, title, captions = {} 
 // ---------- Pages ----------
 
 const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-// Overshoots a little, then settles.
-const spring = x => { x = Math.min(1, Math.max(0, x)); return 1 + 2.2 * (x - 1) ** 3 + 1.2 * (x - 1) ** 2; };
 
 // Backgrounds never change within a look, so each is painted once and shared.
 class Page {
@@ -108,61 +87,48 @@ class CardPage extends Page {
   }
 }
 
-// One to three photos, or a clip, in this look's frames.
+// One photo or clip, in this look's frame.
 class PhotoPage extends Page {
   async open() {
-    const { entry, look, art } = this, clip = entry.kind === 'clip';
+    const { entry, look, art } = this, { item } = entry, clip = entry.kind === 'clip';
     let plan;
-    const sizes = entry.items.map(i => [i.width, i.height]);
     this.base('back', () => {
-      plan = layout(look.music, sizes, entry.caption, !clip);
-      art.behind?.(plan.rects, plan.taken);
+      plan = layout(look.music, [item.width, item.height], entry.caption, clip ? 0 : entry.index % 2 ? 1 : -1);
+      art.behind?.(plan.taken, plan.rect);
       plan.caption?.draw(plan.caption.y);
     });
-    this.cards = [];
-    for (const [k, rect] of plan.rects.entries()) {
-      const image = clip ? null : await createImageBitmap(entry.items[k].blob);
-      try {
-        const U = Math.min(this.W, this.H) / 540, room = 78 + (plan.note ? plan.note.h + 30 : 0);   // space for the frame and its shadow
-        const width = (rect.w + room * 2) * U, height = (rect.h + room * 2) * U;
-        const canvas = this.canvas(width, height), ctx = canvas.getContext('2d');
-        this.with(ctx, () => {
-          ctx.translate(width / U / 2, height / U / 2);
-          ctx.imageSmoothingQuality = 'high';
-          art.card(rect.w, rect.h, () => {
-            // A clip plays behind its frame, through a hole.
-            if (clip) { ctx.save(); ctx.shadowColor = 'transparent'; ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(-rect.w / 2, -rect.h / 2, rect.w, rect.h); ctx.restore(); }
-            else ctx.drawImage(image, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
-          }, k + entry.index, plan.note);
-        });
-        this.cards.push({ canvas, width, height, x: rect.x * U, y: rect.y * U, w: rect.w * U, h: rect.h * U, tilt: rect.tilt });
-      } finally { image?.close(); }
-    }
+    const { rect, note } = plan, image = clip ? null : await createImageBitmap(item.blob);
+    try {
+      const U = Math.min(this.W, this.H) / 540, room = 78 + (note ? note.h + 30 : 0);   // space for the frame and its shadow
+      const width = (rect.w + room * 2) * U, height = (rect.h + room * 2) * U;
+      const canvas = this.canvas(width, height), ctx = canvas.getContext('2d');
+      this.with(ctx, () => {
+        ctx.translate(width / U / 2, height / U / 2);
+        ctx.imageSmoothingQuality = 'high';
+        art.card(rect.w, rect.h, () => {
+          // A clip plays behind its frame, through a hole.
+          if (clip) { ctx.save(); ctx.shadowColor = 'transparent'; ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(-rect.w / 2, -rect.h / 2, rect.w, rect.h); ctx.restore(); }
+          else ctx.drawImage(image, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
+        }, entry.index, note);
+      });
+      this.card = { canvas, width, height, x: rect.x * U, y: rect.y * U, w: rect.w * U, h: rect.h * U, tilt: rect.tilt };
+    } finally { image?.close(); }
     if (clip) await this.openClip();
   }
   async draw(ctx, time) {
-    const { W, H, entry, look, cards } = this, clip = entry.kind === 'clip';
+    const { W, H, entry, look, card } = this, clip = entry.kind === 'clip';
     const x = ease(time / entry.seconds), push = clip ? 1 : 1 + look.zoom * (entry.index % 2 ? 1 - x : x);
     if (clip) await this.nextFrame(time);
     ctx.save();
     ctx.translate(W / 2, H / 2); ctx.scale(push, push); ctx.translate(-W / 2, -H / 2);
     ctx.drawImage(this.back, 0, 0);
-    cards.forEach((card, k) => {
-      // The first photo is already there; the others arrive one by one.
-      const arrive = k ? (time - entry.fadeIn - .15 - (k - 1) * .45) / .55 : 1;
-      if (arrive <= 0) return;
-      const s = k ? .8 + .2 * spring(arrive) : 1;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, arrive * 2.5);
-      ctx.translate(card.x, card.y); ctx.rotate(card.tilt); ctx.scale(s, s);
-      if (clip) ctx.drawImage(this.current.canvas, -card.w / 2 - 1, -card.h / 2 - 1, card.w + 2, card.h + 2);
-      ctx.drawImage(card.canvas, -card.width / 2, -card.height / 2);
-      ctx.restore();
-    });
+    ctx.translate(card.x, card.y); ctx.rotate(card.tilt);
+    if (clip) ctx.drawImage(this.current.canvas, -card.w / 2 - 1, -card.h / 2 - 1, card.w + 2, card.h + 2);
+    ctx.drawImage(card.canvas, -card.width / 2, -card.height / 2);
     ctx.restore();
   }
   async openClip() {
-    const { item } = this.entry, [card] = this.cards;
+    const { item } = this.entry, { card } = this;
     this.input = new Input({ source: new BlobSource(item.file), formats: ALL_FORMATS });
     // Only two frames are held at a time, so a small pool is safe and saves memory.
     const sink = new CanvasSink(await this.input.getPrimaryVideoTrack(), {

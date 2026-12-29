@@ -100,7 +100,7 @@ Approved designs (drawn by code in `docs/js/art.js`), three looks per theme:
 - 旅行: postcards, map journal, mountains at dawn.
 - 节日团圆: red lanterns, 福 paper-cut, fireworks and scroll.
 
-Some pages show two or three photos. Clips, and photos with captions, get their own page. Every album ends with a short closing screen.
+Every photo and clip gets a page of its own, never two on one screen (my decision). Every album ends with a short closing screen, without 谢谢观看.
 
 ## Design for her
 
@@ -138,9 +138,9 @@ Some pages show two or three photos. Clips, and photos with captions, get their 
 1. **Proof first:** on a real iPhone, make a video from 3 photos, 1 clip and 1 track, then save it to Photos in airplane mode. Do not build further until this works. Result: passed on my iPhone from the Home Screen icon; not yet run on hers.
 2. Full main flow with one theme, including the instant preview. Built in `docs/` with 家庭聚会; passed on my iPhone. Saved albums and the limit of five came with it.
 3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice. The choices and the 12 approved designs work on my iPhone.
-4. Reordering, photo edits and clip trimming. Built: hold-and-drag, six colour looks, light, contrast, warmth, crop, and trimming. Originals are always kept. Passed in the simulator, not yet run on a real iPhone.
-5. Auto-save and recent albums. Built: typed words are kept without confirming, a full phone or a lost storage connection no longer loses work. Passed in the simulator, where the failures were simulated; not yet run on a real iPhone.
-6. Full music library. Built: 28 tracks (`MUSIC_LICENSES.md`) and a 音乐 screen where one tap plays and chooses a track. A new style brings its own music. No free track with a true 邓丽君 feel was found.
+4. Reordering, photo edits and clip trimming. Built: hold-and-drag, six colour looks, light, contrast, warmth, crop, and trimming. Originals are always kept. Looks good on my iPhone.
+5. Auto-save and recent albums. Built: typed words are kept without confirming, a full phone or a lost storage connection no longer loses work. Looks good on my iPhone; the storage failures were only simulated.
+6. Full music library. Built: 28 tracks (`MUSIC_LICENSES.md`) and a 音乐 screen where one tap plays and chooses a track. A new style brings its own music. No free track with a true 邓丽君 feel was found. Music and effects look good on my iPhone.
 7. Testing with her, then simplification.
 8. Record the help video once the screens are final, then test it offline.
 

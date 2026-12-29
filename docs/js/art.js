@@ -51,11 +51,11 @@ function put(m, x, y, colour) {
   });
 }
 const text = (t, x, y, size, colour, weight = 600, gap = 0) => put(fitText(t, size, { width: 9999, lines: 1, weight, gap }), x, y, colour);
-// A big title with a small line under it, centred on y.
+// A big title, centred on y, with a small line under it if there is one.
 function headline(t, sub, y, colour, subColour, size = 84, gap = 6, width = W - 90) {
-  const m = fitText(t, size, { gap, width }), all = m.h + 52;
+  const m = fitText(t, size, { gap, width }), all = m.h + (sub ? 52 : 0);
   put(m, W / 2, y - all / 2 + m.h / 2, colour);
-  text(sub, W / 2, y + all / 2 - 18, 30, subColour, 600, 4);
+  if (sub) text(sub, W / 2, y + all / 2 - 18, 30, subColour, 600, 4);
   return m;
 }
 
@@ -227,16 +227,11 @@ const cut = (a, b, paint) => {
 };
 
 // ---------- Things behind the photos ----------
-// Film strips: one across the screen for each row of photos.
-const film = rects => {
-  for (const y of new Set(rects.map(r => r.y))) {
-    const row = rects.filter(r => r.y === y), h = Math.max(...row.map(r => r.h)) + 64;
-    at(W / 2, y, row[0].tilt, () => {
-      shade(() => box(-W, -h / 2, W * 2, h, '#15110f'), 16, 8, .5);
-      for (let x = -W; x < W; x += 30) { box(x, -h / 2 + 8, 16, 14, '#f6ead0', 3); box(x, h / 2 - 22, 16, 14, '#f6ead0', 3); }
-    });
-  }
-};
+// A film strip across the screen, behind the photo.
+const film = (taken, { y, h, tilt }) => at(W / 2, y, tilt, () => {
+  shade(() => box(-W, -h / 2 - 32, W * 2, h + 64, '#15110f'), 16, 8, .5);
+  for (let x = -W; x < W; x += 30) { box(x, -h / 2 - 24, 16, 14, '#f6ead0', 3); box(x, h / 2 + 10, 16, 14, '#f6ead0', 3); }
+});
 const scroll = (x, y, w, h) => {
   shade(() => box(x, y, w, h, '#fff3d8'), 16, 8, .6); c.strokeStyle = '#d9a441'; c.lineWidth = 3; c.strokeRect(x + 8, y + 8, w - 16, h - 16);
   for (const Y of [y, y + h]) { box(x - 18, Y - 11, w + 36, 22, '#7a1a12', 8); box(x - 28, Y - 8, 12, 16, G, 5); box(x + w + 16, Y - 8, 12, 16, G, 5); }
@@ -274,7 +269,7 @@ export const ART = {
       put(m, x, y - 20, '#6b2414'); text('我们的相册', x, y + h / 2 - 38, 30, '#8a5a30', 600, 3);
       if (H > W) flower(x, H * .73, 38, '#e3b964', '#f3d58e', '#8b2f25');
     },
-    end: () => { const y = H / 2 - 120; flower(W / 2, y, 50, '#c9694f', '#e39a78', '#f8d98a'); leaf(W / 2 + 42, y + 10, .25, 80, '#9a9a5c'); leaf(W / 2 - 42, y + 10, 2.9, 80, '#9a9a5c'); headline('家和万事兴', '谢谢观看', H / 2 + 50, '#6b2414', '#8a5a30', 68, 5); } },
+    end: () => { const y = H / 2 - 120; flower(W / 2, y, 50, '#c9694f', '#e39a78', '#f8d98a'); leaf(W / 2 + 42, y + 10, .25, 80, '#9a9a5c'); leaf(W / 2 - 42, y + 10, 2.9, 80, '#9a9a5c'); headline('家和万事兴', '', H / 2 + 40, '#6b2414', '', 68, 5); } },
   'family-2': { back: wall, card: wood, pad: [28, 58, 28], tilt: 0, edge: [26, 24], caption: plaque,
     title: t => {
       const m = fitText(t, 82, { width: W - 190, gap: 6 }), [w, h] = [Math.max(m.width, 200) + 120, m.h + 132], x = (W - w) / 2, y = (H - h) / 2;
@@ -284,17 +279,17 @@ export const ART = {
     end: ([i]) => {
       const side = W > H, x = side ? W * .27 : W / 2, y = side ? H / 2 + 10 : H * .33;
       if (i) at(x, y, 0, () => { const [a, b] = whole(i, side ? W * .36 : 270, side ? H * .5 : 230); wood(a, b, () => c.drawImage(i, -a / 2, -b / 2, a, b)); });
-      const X = i && side ? W * .73 : W / 2, Y = i && !side ? H * .7 : H / 2 - 20;
-      put(fitText('团团圆圆', 74, { width: side ? W * .42 : W - 60, gap: 6, lines: 1 }), X, Y, '#ffe9c4'); text('谢谢观看', X, Y + 76, 31, '#ffd9a0', 600, 5);
+      const X = i && side ? W * .73 : W / 2, Y = i && !side ? H * .7 : H / 2;
+      put(fitText('团团圆圆', 74, { width: side ? W * .42 : W - 60, gap: 6, lines: 1 }), X, Y, '#ffe9c4');
     } },
   'family-3': { back: blush, card: soft, pad: [18, 18, 18], tilt: 0, edge: [36, 34], caption: written('#8f3d32'),
     title: t => { const r = Math.min(W, H) * .36; ring(W / 2, H / 2, r, '#e9a28f', 3); ring(W / 2, H / 2, r - 10, '#f3c4b4', 1.5); headline(t, '幸福的一家', H / 2, '#a5483b', '#b0604e', 82, 6, r * 1.72); },
-    end: () => headline('平安喜乐', '谢谢观看', H / 2, '#a5483b', '#b0604e') },
+    end: () => headline('平安喜乐', '', H / 2, '#a5483b') },
 
   'friends-1': { back: party, card: instant, pad: [16, 28, 38], tilt: .05, edge: [30, 24], note: true, caption: sticker('#ff5d5d', '#fff'),
-    title: (t, pics) => {
-      const m = fitText(t, 82, { gap: 5, width: W - 110 }), [w, h] = behind(m, 36, 16), two = pics.length > 1, y = pics.length ? H * .7 : H / 2, s = Math.min(180, H * .32);
-      pics.forEach((p, i) => mini(p, W / 2 + (two ? (i ? 1 : -1) * s * .58 : 0), H * .33, i ? .12 : -.12, s));
+    title: (t, [p]) => {
+      const m = fitText(t, 82, { gap: 5, width: W - 110 }), [w, h] = behind(m, 36, 16), y = p ? H * .74 : H / 2;
+      if (p) mini(p, W / 2, H * .34, -.06, Math.min(260, H * .42));
       at(W / 2, y, -.03, () => { box(-w / 2 + 6, -h / 2 + 8, w, h, '#31302e', 18); box(-w / 2, -h / 2, w, h, '#ff5d5d', 18); put(m, 0, 0, '#fff'); });
     },
     end: () => at(W / 2, H / 2, .03, () => { shade(() => box(-215, -150, 430, 300, '#fff', 6), 14, 8); text('下次再聚！', 14, -30, 72, '#e8453f', 800, 2); text('友谊长存', 0, 62, 36, '#31302e', 600, 8); tape(0, -150, -.05, '#2ab7a9', 120); }) },
@@ -305,12 +300,12 @@ export const ART = {
       at(W / 2, H / 2, -.03, () => { box(-w / 2 + 9, -h / 2 + 11, w, h, '#1f1b3a', 24); box(-w / 2, -h / 2, w, h, '#fff', 24); put(m, 0, 0, '#5b4bd6'); });
     },
     end: () => at(W / 2, H / 2, -.05, () => { box(-206, -92, 430, 200, '#1f1b3a', 100); box(-216, -104, 430, 200, '#fff', 100); text('下次再约', 0, -26, 78, '#5b4bd6', 800, 4); text('开开心心每一天', 0, 50, 32, '#d8382c', 700, 2); }) },
-  'friends-3': { back: retro, card: bare, pad: [8, 38, 38], tilt: .03, edge: [14, 20], rows: true, behind: film, caption: sticker('#f4c95d', '#12343b', 0),
+  'friends-3': { back: retro, card: bare, pad: [8, 38, 38], tilt: .03, edge: [14, 20], behind: film, caption: sticker('#f4c95d', '#12343b', 0),
     title: t => { const m = headline(t, '一部关于我们的电影', H / 2, '#fff3d0', '#f4c95d', 88, 6, W > H ? W - 330 : W - 70); poly([[W / 2 - 160, H / 2 + m.h / 2 - 20], [W / 2 + 160, H / 2 + m.h / 2 - 20]], '#f4c95d', 5); },
-    end: () => { disc(W / 2, H / 2, 164, '#12343b'); ring(W / 2, H / 2, 164, '#fff3d0', 6); ring(W / 2, H / 2, 150, '#fff3d0', 2); text('未完待续', W / 2, H / 2 - 18, 60, '#fff3d0', 800, 2); text('谢谢观看', W / 2, H / 2 + 48, 30, '#f4c95d', 600, 4); } },
+    end: () => { disc(W / 2, H / 2, 164, '#12343b'); ring(W / 2, H / 2, 164, '#fff3d0', 6); ring(W / 2, H / 2, 150, '#fff3d0', 2); text('未完待续', W / 2, H / 2, 62, '#fff3d0', 800, 2); } },
 
   'travel-1': { back: sky, card: postcard, pad: [23, 23, 23], tilt: .035, edge: [28, 30], caption: tag,
-    behind: (rects, taken) => {
+    behind: taken => {
       route([30, H - 50, W * .35, H - 130, W * .65, H + 20, W - 50, H - 90], '#d2453d');
       where(taken, [[W - 48, H - 96, 34, (x, y) => plane(x, y, -.6, '#24506e')], [W - 50, 50, 34, (x, y) => plane(x, y, -.6, '#24506e')]]);
     },
@@ -324,10 +319,9 @@ export const ART = {
         at(w / 2 - 150, h / 2 - 62, 0, () => { c.scale(.8, .8); mark(0, 0); });
       });
     },
-    end: () => { route([60, H - 80, W * .35, H - 230, W * .6, H - 20, W - 90, H - 180], '#d2453d'); plane(W - 66, H - 204, -.8, '#24506e', 1.4); headline('下一站见', '谢谢观看', H * .4, '#24506e', '#a1373a', 88, 6); } },
+    end: () => { route([60, H - 80, W * .35, H - 230, W * .6, H - 20, W - 90, H - 180], '#d2453d'); plane(W - 66, H - 204, -.8, '#24506e', 1.4); headline('下一站见', '', H * .4, '#24506e', '', 88, 6); } },
   'travel-2': { back: map, card: taped, pad: [18, 20, 20], tilt: .03, edge: [28, 28], caption: tag,
-    behind: (rects, taken) => {
-      if (rects.length > 1) { c.setLineDash([3, 13]); c.lineCap = 'round'; c.strokeStyle = '#d2453d'; c.lineWidth = 5; c.beginPath(); c.moveTo(20, 40); rects.forEach(r => c.lineTo(r.x, r.y)); c.lineTo(W - 24, H - 30); c.stroke(); c.setLineDash([]); c.lineCap = 'butt'; }
+    behind: taken => {
       where(taken, [[58, H - 58, 46, (x, y) => compass(x, y, 40)], [W - 40, 60, 34, (x, y) => pin(x, y + 20)], [W - 40, H - 40, 34, (x, y) => pin(x, y + 20, '#24506e')]]);
     },
     title: t => {
@@ -336,25 +330,25 @@ export const ART = {
       shade(() => poly([[W / 2 - w / 2 - 6, y - h / 2], [W / 2 + w / 2 + 6, y - h / 2], [W / 2 + w / 2 - 16, y], [W / 2 + w / 2 + 6, y + h / 2], [W / 2 - w / 2 - 6, y + h / 2], [W / 2 - w / 2 + 16, y]], '#7b4b2a'), 10, 6); put(m, W / 2, y, '#fff6e0');
       route([80, H - 50, W * .35, H - 150, W * .6, H, W - 90, H - 90], '#d2453d'); pin(80, H - 50); pin(W - 90, H - 90, '#24506e');
     },
-    end: () => { compass(W / 2, H * .27, 78); const m = fitText('一路风景，一路有你', 50, { width: W - 50, lines: 1 }), w = m.width + 30; box((W - w) / 2, H * .55 - 66, w, 132, 'rgba(233,226,200,.86)', 16); put(m, W / 2, H * .55 - 20, '#5b3216'); text('谢谢观看', W / 2, H * .55 + 40, 31, '#7b4b2a', 600, 5); } },
+    end: () => { compass(W / 2, H * .27, 78); const m = fitText('一路风景，一路有你', 50, { width: W - 50, lines: 1 }), w = m.width + 30; box((W - w) / 2, H * .55 - 46, w, 92, 'rgba(233,226,200,.86)', 16); put(m, W / 2, H * .55, '#5b3216'); } },
   'travel-3': { back: dawn, card: wide, pad: [0, 8, 8], tilt: 0, edge: [0, 22], caption: dusk,
     title: t => { if (H > W) birds(W * .2, H * .16); const m = headline(t, '山水之间', H * .43, '#fff', '#fff', 90, 10, W - 60); poly([[W / 2 - 80, H * .43 + m.h / 2 - 22], [W / 2 + 80, H * .43 + m.h / 2 - 22]], '#fff', 3); },
     end: () => { if (H > W) birds(W * .2, H * .13); const y = H * .42; text('世界很大', W / 2, y - 48, 74, '#fff', 800, 10); text('一起去看', W / 2, y + 48, 74, '#fff', 800, 10); } },
 
-  'festival-1': { back: red, card: gold, pad: [26, 26, 26], tilt: 0, edge: [26, 26], caption: banner('#a80f16'), behind: (rects, taken) => lamps(taken),
+  'festival-1': { back: red, card: gold, pad: [26, 26, 26], tilt: 0, edge: [26, 26], caption: banner('#a80f16'), behind: taken => lamps(taken),
     title: t => {
       const [a, b] = /新年|春|过年/.test(t) ? '新春' : '团圆', y = H > W ? H * .56 : H * .62, top = H > 600 ? 130 : 96;
       lantern(88, top, .95, a); lantern(W - 88, top, .95, b); lantern(190, top - 44, .6); lantern(W - 190, top - 44, .6);
       const m = headline(t, '阖家团圆  万事如意', y, '#ffe08a', '#ffe9b8', 96, 6, W - 60); poly([[W / 2 - 180, y + m.h / 2 - 20], [W / 2 + 180, y + m.h / 2 - 20]], G, 3);
       if (H > W) { cloud(100, H - 70, 1.1); cloud(W - 100, H - 70, 1.1, G, -1); }
     },
-    end: () => { const top = H > 600 ? H * .26 : H * .27; lantern(W / 2 - 140, top, 1.1, '团'); lantern(W / 2 + 140, top, 1.1, '圆'); headline('阖家幸福', '谢谢观看', H * .65, '#ffe08a', '#ffe9b8', 90, 8); if (H > W) cloud(W / 2, H - 70, 1.2); } },
+    end: () => { const top = H > 600 ? H * .26 : H * .27; lantern(W / 2 - 140, top, 1.1, '团'); lantern(W / 2 + 140, top, 1.1, '圆'); headline('阖家幸福', '', H * .65, '#ffe08a', '', 90, 8); if (H > W) cloud(W / 2, H - 70, 1.2); } },
   'festival-2': { back: cream, card: cut, pad: [21, 21, 21], tilt: 0, edge: [40, 34], caption: banner('#c8161d'),
-    behind: (rects, taken) => where(taken, [[52, H * .47, 40, (x, y) => fu(x, y, 40)], [W - 52, H * .53, 40, (x, y) => fu(x, y, 40)]]),
+    behind: taken => where(taken, [[52, H * .47, 40, (x, y) => fu(x, y, 40)], [W - 52, H * .53, 40, (x, y) => fu(x, y, 40)]]),
     title: t => { const r = H > 600 ? 100 : 78; fu(W / 2, H * (H > 600 ? .32 : .27), r); headline(t, '岁岁平安', H * (H > 600 ? .64 : .69), '#c8161d', '#a3432a', 92, 6, W - 70); },
-    end: () => { fu(W / 2, H * (H > 600 ? .32 : .27), H > 600 ? 92 : 78, Math.PI); headline('福到了', '谢谢观看', H * (H > 600 ? .62 : .69), '#c8161d', '#a3432a', 96, 8); } },
+    end: () => { fu(W / 2, H * (H > 600 ? .32 : .27), H > 600 ? 92 : 78, Math.PI); headline('福到了', '', H * (H > 600 ? .62 : .69), '#c8161d', '', 96, 8); } },
   'festival-3': { back: night, card: bare, pad: [8, 8, 8], tilt: 0, edge: [62, 58], caption: written('#8f1318'),
-    behind: (rects, taken) => {
+    behind: taken => {
       const l = Math.min(...taken.map(t => t.x - t.w / 2)) - 14, r = Math.max(...taken.map(t => t.x + t.w / 2)) + 14, a = Math.min(...taken.map(t => t.y - t.h / 2)) - 18, b = Math.max(...taken.map(t => t.y + t.h / 2)) + 18;
       scroll(l, a, r - l, b - a);
     },
@@ -363,7 +357,7 @@ export const ART = {
       if (tall) { const s = Math.min(80, (H - 300) / all.length / 1.16), h = all.length * s * 1.16 + 60; scroll(W / 2 - 150, H / 2 - h / 2 + 20, 300, h); all.forEach((k, i) => text(k, W / 2, H / 2 + 20 + (i - (all.length - 1) / 2) * s * 1.16, s, '#b3141c', 800)); return; }
       const m = fitText(t, 84, { width: W - 200, gap: 4, lines: 3 }), w = Math.max(m.width + 90, 320), h = m.h + 90; scroll((W - w) / 2, (H - h) / 2, w, h); put(m, W / 2, H / 2, '#b3141c');
     },
-    end: () => { burst(W / 2, H * .3, Math.min(120, H * .2), '#ffd977', 30); headline('来年再聚', '谢谢观看', H * .66, '#ffe08a', '#ffe9b8', 90, 8); } },
+    end: () => { burst(W / 2, H * .3, Math.min(120, H * .2), '#ffd977', 30); headline('来年再聚', '', H * .66, '#ffe08a', '', 90, 8); } },
 };
 
 // The composer's name, small, at the bottom of the closing screen.
@@ -373,48 +367,31 @@ export function musicCredit({ title, by, licence }) {
 }
 
 // ---------- Page layout ----------
-// Cuts the page into 1 to 3 cells. Tries every arrangement and keeps the one with the biggest pictures.
-const CELLS = {
-  1: [[[0, 0, 1, 1]]],
-  2: [[[0, 0, 1, .5], [0, .5, 1, .5]], [[0, 0, .5, 1], [.5, 0, .5, 1]], [[0, 0, .4, 1], [.4, 0, .6, 1]], [[0, 0, .6, 1], [.6, 0, .4, 1]]],
-  3: [[[0, 0, 1, 1 / 3], [0, 1 / 3, 1, 1 / 3], [0, 2 / 3, 1, 1 / 3]], [[0, 0, 1 / 3, 1], [1 / 3, 0, 1 / 3, 1], [2 / 3, 0, 1 / 3, 1]],
-    [[0, 0, .5, 1], [.5, 0, .5, .5], [.5, .5, .5, .5]], [[0, 0, .42, 1], [.42, 0, .58, .5], [.42, .5, .58, .5]], [[0, 0, .5, .5], [0, .5, .5, .5], [.5, 0, .5, 1]],
-    [[0, 0, 1, .55], [0, .55, .5, .45], [.5, .55, .5, .45]], [[0, 0, .5, .45], [.5, 0, .5, .45], [0, .45, 1, .55]]],
-};
-// Returns { rects, caption, note }. Pictures are always whole, and never cover each other.
-export function layout(key, sizes, words, crooked = true) {
-  const art = ART[key], [side, top] = art.edge, n = sizes.length;
-  let [px, pt, pb] = art.pad, tilt = crooked ? art.tilt : 0, caption = null, note = null;
+// Returns { rect, caption, note, taken }. One photo or clip fills each page, and is always whole.
+// lean: -1 or 1 to tilt it a little that way, 0 to keep it straight.
+export function layout(key, [width, height], words, lean = 0) {
+  const art = ART[key], [side, top] = art.edge, tilt = art.tilt * Math.abs(lean);
+  let [px, pt, pb] = art.pad, caption = null;
   const place = room => {
-    let best = null;
-    const list = art.rows && n > 1 ? [CELLS[n][W > H ? 1 : 0]] : CELLS[n];
-    for (const cells of list) {
-      const rects = cells.map(([x, y, w, h], i) => {
-        const cw = w * (W - side * 2), ch = h * room, [iw, ih] = sizes[i], slack = 1 + tilt * 1.6;
-        const s = Math.max(.01, Math.min((cw / slack - px * 2) / iw, (ch / slack - pt - pb) / ih));
-        return { x: side + x * (W - side * 2) + cw / 2, y: top + y * room + ch / 2 + (pt - pb) / 2, w: iw * s, h: ih * s, room: cw - iw * s * slack - px * 2, tilt: (i % 2 ? 1 : -1) * tilt };
-      });
-      const score = rects.reduce((t, r) => t + Math.sqrt(r.w * r.h), 0) + 2 * Math.sqrt(Math.min(...rects.map(r => r.w * r.h)));
-      if (!best || score > best.score) best = { rects, score, stacked: cells.every(k => k[2] === 1) };
-    }
-    if (best.stacked && n > 1 && !art.rows) best.rects.forEach((r, i) => { r.x += (i % 2 ? 1 : -1) * Math.min(r.room / 2, 22); });
-    return best.rects;
+    const wide = W - side * 2, slack = 1 + tilt * 1.6;
+    const s = Math.max(.01, Math.min((wide / slack - px * 2) / width, (room / slack - pt - pb) / height));
+    return { x: W / 2, y: top + room / 2 + (pt - pb) / 2, w: width * s, h: height * s, tilt: lean * tilt };
   };
   if (words && art.note) {
     pb = 104;
-    const [r] = place(H - top * 2), m = fitText(words, 34, { width: r.w - 6, weight: 600 });
-    if (m.size > 27) { note = m; return { rects: [r], note, taken: [r] }; }
+    const rect = place(H - top * 2), note = fitText(words, 34, { width: rect.w - 6, weight: 600 });
+    if (note.size > 27) return { rect, note, taken: [rect] };
     pb = art.pad[2];
   }
   if (words) caption = art.caption(words);
-  const rects = place(H - top * 2 - (caption ? caption.h + 14 : 0));
-  const taken = rects.map(r => ({ x: r.x, y: r.y + (pb - pt) / 2, w: (r.w + px * 2) * (1 + tilt), h: (r.h + pt + pb) * (1 + tilt) }));
+  const rect = place(H - top * 2 - (caption ? caption.h + 14 : 0));
+  const t = { x: rect.x, y: rect.y + (pb - pt) / 2, w: (rect.w + px * 2) * (1 + tilt), h: (rect.h + pt + pb) * (1 + tilt) }, taken = [t];
   if (caption) {
     // Keep the caption close under the photo, and centre the two together.
-    const [t] = taken, move = (H - top * 2 - t.h - 14 - caption.h) / 2 + top + t.h / 2 - t.y;
-    rects[0].y += move; t.y += move;
+    const move = (H - top * 2 - t.h - 14 - caption.h) / 2 + top + t.h / 2 - t.y;
+    rect.y += move; t.y += move;
     caption.y = t.y + t.h / 2 + 14 + caption.h / 2;
     taken.push({ x: W / 2, y: caption.y, w: caption.w, h: caption.h });
   }
-  return { rects, caption, note, taken };
+  return { rect, caption, taken };
 }

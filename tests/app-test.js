@@ -108,8 +108,8 @@ async function main() {
     await check(screen() === 'done', 'video made', `${((performance.now() - t) / 1000).toFixed(1)}s ${message()}`);
     const video = document.querySelector('#player video');
     await until(() => video.readyState >= 1, 5);
-    // photo 4 + clip 5 + page of two photos 6 + ending 3.2, minus 3 changes of 1
-    await check(Math.abs(video.duration - 15.2) < 0.2, 'finished video length', video.duration);
+    // three photos of 4 + clip 5 + ending 3.2, minus 4 changes of 1: every photo has its own page
+    await check(Math.abs(video.duration - 16.2) < 0.2, 'finished video length', video.duration);
     const s = await sync(await (await fetch(video.src)).blob());
     // The clip plays from 3 to 8 seconds. Outside it, white numbers on the photos look like flashes.
     s.flashes = s.flashes.filter(t => t >= 3 && t < 8);
@@ -188,8 +188,8 @@ async function main() {
     await tap('toEffect'); await option('effects', '烟花'); await tap('toMove'); await option('moves', '每次都不一样');
     $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
     const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
-    // title 3.4 + photo 4.48 + clip 5 + page of two photos 6.72 + ending 3.2, minus 4 changes of 0.8
-    await check(Math.abs(video?.duration - 19.6) < .2 && video.videoWidth === 1080 && video.videoHeight === 1920, 'video uses every choice', `${video?.duration} ${video?.videoWidth}x${video?.videoHeight} ${message()}`);
+    // title 3.4 + photo 4.48 + clip 5 + two photos of 4.48 + ending 3.2, minus 5 changes of 0.8
+    await check(Math.abs(video?.duration - 21.04) < .2 && video.videoWidth === 1080 && video.videoHeight === 1920, 'video uses every choice', `${video?.duration} ${video?.videoWidth}x${video?.videoHeight} ${message()}`);
     await wait(700); location.search = '?part=change';
   } else if (part === 'change') {
     // Order, colours, crop and trim. Everything is put back, so the next part finds the album as it was.
@@ -235,7 +235,7 @@ async function main() {
     await check($('finished').hidden, 'old video hidden after changes');
     $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
     const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
-    await check(Math.abs(video?.duration - 17.6) < .2, 'trimmed clip makes a shorter video', video?.duration);
+    await check(Math.abs(video?.duration - 19.04) < .2, 'trimmed clip makes a shorter video', video?.duration);
     const s = await sync(await (await fetch(video.src)).blob());
     // title 3.4 + photo 4.48, minus 2 changes of 0.8: the clip runs from 6.28 to 9.28 and starts at its own second 2.
     const near = [7.28, 8.28].map(t => [s.beeps, s.flashes].map(l => Math.min(...l.map(x => Math.abs(x - t)))));

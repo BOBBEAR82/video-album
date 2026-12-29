@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as folder:
     gain = min(LOUDNESS - level, 6 - peak)
     g = 10 ** (gain / 20)
     # Turn down only the loudest moments, smoothly, so quiet music can be raised without distortion.
-    step, top = RATE // 200 * 2, 32768 * 10 ** (-1 / 20)
+    step, top = RATE // 200 * 2, 32768 * 10 ** (-3.5 / 20)  # saving as AAC can add a few dB
     need = [min(1, top / max(1, g * max(map(abs, s[i:i + step])))) for i in range(0, len(s), step)]
     low = [min(need[max(0, i - 6):i + 7]) for i in range(len(need))]
     turn = [sum(low[max(0, i - 5):i + 6]) / len(low[max(0, i - 5):i + 6]) for i in range(len(low))] + [1]

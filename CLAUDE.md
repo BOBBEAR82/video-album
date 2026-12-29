@@ -32,7 +32,7 @@ A personal iPhone web app that turns photos and video clips into a video album w
 
 ### Media
 - Typical album: 10 to 30 photos, 2 or 3 clips of about 30 seconds, or a mix.
-- Reorder by dragging AND with large left/right arrow buttons.
+- Reorder by holding a photo and dragging it, with a clear instruction on the screen. No arrow buttons (my decision).
 - Remove an item, with undo.
 - Remember the chosen photos and clips, even after closing the app. Choosing again adds to them and skips repeats. (iPhone's picker cannot show earlier choices as ticked.)
 - Photos: one-tap filters, simple adjustments (brightness, contrast, warmth), crop and resize.
@@ -101,7 +101,7 @@ Some pages show two or three photos. Clips, and photos with captions, get their 
 - Text follows the text size set on her iPhone (she already uses larger text), so the app does not enlarge it much again. Main buttons at least 60px high. Layouts must still work with larger text.
 - High contrast. Icons always have a text label.
 - One main action per screen, always in the same place.
-- No hidden gestures; every gesture has a button alternative.
+- No hidden gestures; every gesture has a button alternative, except dragging to reorder, which is explained on the screen.
 - Always show an obvious 返回 button.
 - Confirm before deleting an album.
 - Single taps, never swipes or pinches as the only way. Space buttons well apart and give clear feedback after every tap.
@@ -132,7 +132,7 @@ Some pages show two or three photos. Clips, and photos with captions, get their 
 1. **Proof first:** on a real iPhone, make a video from 3 photos, 1 clip and 1 track, then save it to Photos in airplane mode. Do not build further until this works. Result: passed on my iPhone from the Home Screen icon; not yet run on hers.
 2. Full main flow with one theme, including the instant preview. Built in `docs/` with 家庭聚会; passed on my iPhone. Saved albums and the limit of five came with it.
 3. All four themes, four aspect ratios, ready-made titles, captions, 换个风格 and length choice. The choices and the 12 approved designs work on my iPhone.
-4. Reordering, photo edits and clip trimming. Built: arrows and hold-and-drag, six colour looks, light, contrast, warmth, crop, and trimming. Originals are always kept. Passed in the simulator, not yet run on a real iPhone.
+4. Reordering, photo edits and clip trimming. Built: hold-and-drag, six colour looks, light, contrast, warmth, crop, and trimming. Originals are always kept. Passed in the simulator, not yet run on a real iPhone.
 5. Auto-save and recent albums.
 6. Full music library. Started: one real track per look, 12 in all (`MUSIC_LICENSES.md`), added at my request before I listened. Still missing: 邓丽君-era feel, square dance, and at least 8 more tracks to choose from.
 7. Testing with her, then simplification.

@@ -372,6 +372,7 @@ function goPhotos(near) {
 function drawChosen(moved) {
   const { items } = album, photos = items.filter(i => i.kind === 'photo').length;
   $('count').textContent = countText(photos, items.length - photos);
+  $('dragHint').hidden = items.length < 2;
   for (const [id, { element }] of pictures) if (!items.some(i => i.id === id)) { URL.revokeObjectURL(element.src); pictures.delete(id); }
   $('chosen').replaceChildren(...items.map((item, i) => {
     const row = document.createElement('li'), label = document.createElement('p');
@@ -382,15 +383,10 @@ function drawChosen(moved) {
       b.setAttribute('aria-label', `${text}${label.textContent}`);
       return b;
     };
-    const arrows = document.createElement('div'), sign = text => Object.assign(document.createElement('b'), { textContent: text });
-    const earlier = button('往前', () => move(i, i - 1)), later = button('往后', () => move(i, i + 1));
-    earlier.prepend(sign('←')); later.prepend(sign('→'));
-    earlier.classList.toggle('off', i === 0); later.classList.toggle('off', i === items.length - 1);
-    arrows.className = 'arrows'; arrows.append(earlier, later);
     const words = document.createElement('p');
     words.className = 'written'; words.textContent = album.captions[item.id] || '';
     row.classList.toggle('moved', item === moved);
-    row.append(pictureOf(item), label, words, arrows, button('修改', () => editor.open(item)), button('拿掉', () => {
+    row.append(pictureOf(item), label, words, button('修改', () => editor.open(item)), button('拿掉', () => {
       removed = { item, index: i };
       album.items = items.filter(other => other !== item);
       changed(() => store.deleteItem(item.id));
@@ -401,12 +397,10 @@ function drawChosen(moved) {
   }));
 }
 function move(from, to) {
-  const rows = $('chosen').children, item = album.items[from], top = rows[from].getBoundingClientRect().top;
+  const item = album.items[from];
   const items = album.items.toSpliced(from, 1);
   album.items = items.toSpliced(to, 0, item);
   say(''); drawChosen(item); saveAlbum();
-  // Follow the photo, so her finger stays over the same button row.
-  scrollBy(0, rows[to].getBoundingClientRect().top - top);
 }
 dragToMove($('chosen'), move);
 const editor = setUpEditor({

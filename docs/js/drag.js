@@ -1,4 +1,4 @@
-// Hold a picture in a list, then drag it to another place. The arrow buttons do the same job.
+// Hold a picture in a list, then drag it to another place.
 export function dragToMove(list, onMove) {
   let start = null, timer = 0, moving = null;
   const cancel = () => { clearTimeout(timer); timer = 0; start = null; };

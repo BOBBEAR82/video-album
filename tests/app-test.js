@@ -168,17 +168,16 @@ async function main() {
     await until(() => $('albums').children.length, 5);
     $('albums').querySelector('.open').click(); await until(() => screen() === 'album'); $('edit').click(); await wait(100);
     const list = $('chosen'), names = () => [...list.children].map(li => li.querySelector('img').src.slice(-6)).join(), was = names(), order = was.split(',');
-    const arrow = async (i, text) => { list.children[i].querySelector(`[aria-label^=${text}]`).click(); await wait(80); };
-    await arrow(0, '往后'); await check(names() === [order[1], order[0], ...order.slice(2)].join(), 'arrow moves one place', $('count').textContent);
-    await arrow(1, '往前'); await check(names() === was, 'arrow moves it back');
-    await check(list.children[0].querySelector('[aria-label^=往前]').classList.contains('off') && list.lastChild.querySelector('[aria-label^=往后]').classList.contains('off'), 'no arrow past the ends');
+    await check(!list.textContent.includes('往前') && $('dragHint').offsetHeight > 0, 'dragging is explained');
     const drag = async (from, to) => {
       const at = i => { const r = list.children[i].querySelector('img').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
       list.children[Math.min(from, to)].scrollIntoView({ block: 'center' }); await wait(100);
       const img = list.children[from].querySelector('img'), fire = (type, [x, y]) => { const t = new Touch({ identifier: 1, target: img, clientX: x, clientY: y }); img.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); };
-      const a = at(from), b = at(to); fire('touchstart', a); await wait(400); fire('touchmove', b); await wait(80); fire('touchend', b); await wait(100);
+      const a = at(from), b = at(to); fire('touchstart', a); await wait(400); fire('touchmove', b); await wait(80); const y = scrollY; fire('touchend', b); await wait(100); still = scrollY === y;
     };
+    let still;
     await drag(0, 1); await check(names() === [order[1], order[0], ...order.slice(2)].join() && !document.querySelector('.ghost'), 'dragging moves a photo');
+    await check(still, 'page stays still after dropping');
     await drag(1, 0); await check(names() === was, 'dragging back');
     // colours
     const spot = () => [...$('view').getContext('2d').getImageData(20, 20, 1, 1).data].slice(0, 3), grey = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) < 4;

@@ -52,6 +52,7 @@
   <p class="hint">喜欢的话，直接点“制作视频”。下面的都可以不改。</p>
   <div class="row choices">
     <button id="toTheme" class="second"></button>
+    <button id="toMusic" class="second"></button>
     <button id="toTitle" class="second"></button>
     <button id="toLength" class="second"></button>
     <button id="toShape" class="second"></button>
@@ -84,6 +85,14 @@
   <header><button class="back">返回</button><h1>选主题</h1></header>
   <p class="hint">点一个，颜色和音乐会一起换。</p>
   <div id="themes" class="list"></div>
+</main>
+
+<main id="music" class="screen" hidden>
+  <header><button class="back">返回</button><h1>选音乐</h1></header>
+  <p class="hint">点一首，马上就能听到。喜欢就点“好了”。</p>
+  <p class="message" role="alert" hidden></p>
+  <div id="tracks"></div>
+  <div class="bottom"><button id="musicDone">好了</button></div>
 </main>
 
 <main id="title" class="screen" hidden>

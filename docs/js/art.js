@@ -367,8 +367,8 @@ export const ART = {
 };
 
 // The composer's name, small, at the bottom of the closing screen.
-export function musicCredit({ title, by }) {
-  const m = fitText(`音乐：${title}，${by}（CC BY 4.0）`, 19, { width: W - 60, lines: 1, weight: 500 }), w = m.width + 28;
+export function musicCredit({ title, by, licence }) {
+  const m = fitText(`音乐：${title}，${by}（${licence}）`, 19, { width: W - 60, lines: 1, weight: 500 }), w = m.width + 28;
   box((W - w) / 2, H - 42, w, 30, 'rgba(20,10,5,.55)', 15); put(m, W / 2, H - 27, '#fff');
 }
 

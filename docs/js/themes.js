@@ -1,6 +1,6 @@
 // One tap on a theme sets pacing, transitions, design and music together.
 // Each theme has three looks. 换个风格 moves to the next look within the same theme.
-//   music: the tune, and the name of the design in art.js
+//   music: its own tune, and the name of the design in art.js
 //   photo: seconds per photo     fade: seconds per transition     zoom: slow push in or out
 //   move: turn, slide, rise, wipe, circle, doors, or through a plain colour
 export const THEMES = {
@@ -25,21 +25,51 @@ export const THEMES = {
     { music: 'festival-3', photo: 3.2, fade: .9, through: '#2a0a2e', zoom: .02 }, // fireworks and scroll
   ] },
 };
-// Who made the music. Its licence, CC BY 4.0, asks us to say so: the closing screen and 检查 do.
-export const MUSIC = {
-  'family-1': { title: 'Brightly Fancy', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'family-2': { title: 'Nothing Broken', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'family-3': { title: 'Rainbows', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'friends-1': { title: 'Beachfront Celebration', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'friends-2': { title: 'Disco con Tutti', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'friends-3': { title: 'Stringed Disco', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'travel-1': { title: 'Peppy Pepe', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'travel-2': { title: 'Hillbilly Swing', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'travel-3': { title: 'Whimsy Groove', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'festival-1': { title: 'Shenyang', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'festival-2': { title: 'Notanico Merengue', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'festival-3': { title: 'Mountain Emperor', by: 'Kevin MacLeod', from: 'incompetech.com' },
-};
+// Every track she can choose, in groups. name is ours, for her. The licences ask us to name the
+// music and its composer: the closing screen and 检查 do.
+const KEVIN = { by: 'Kevin MacLeod', from: 'incompetech.com', licence: 'CC BY 4.0' };
+const ANTTI = { by: 'Antti Luode', from: 'commons.wikimedia.org', licence: 'CC BY 3.0' };
+export const MUSIC_GROUPS = [
+  { label: '民乐', tracks: {
+    'dances-with-erhu': { name: '二胡之舞', title: 'Dances With Erhu', ...ANTTI },
+    'guzheng-morning': { name: '古筝的早晨', title: 'Guzheng Morning', ...ANTTI },
+    'guzheng-city': { name: '古筝之城', title: 'Guzheng City', ...KEVIN },
+    'hangzhou': { name: '杭州', title: 'Hangzhou', ...ANTTI },
+    'once-in-china': { name: '中国往事', title: 'Once Upon A Time In China', ...ANTTI },
+    'festival-1': { name: '沈阳', title: 'Shenyang', ...KEVIN },
+    'festival-3': { name: '山中皇帝', title: 'Mountain Emperor', ...KEVIN },
+  } },
+  { label: '流行民乐', tracks: {
+    'pop-pipa': { name: '流行琵琶', title: 'Pop Pipa', ...ANTTI },
+    'guzhen-pop': { name: '流行古筝', title: 'Guzhen Pop', ...ANTTI },
+    'pop-flute': { name: '流行笛声', title: 'Pop Flute', ...ANTTI },
+    'happy-dragon': { name: '快乐的龙', title: 'Happy Dragon', ...ANTTI },
+  } },
+  { label: '跳舞', tracks: {
+    'aerobics': { name: '健身操', title: 'Lost Asian Aerobics tape', ...ANTTI },
+    'discotheque': { name: '东方迪斯科', title: 'Asian DiscoTheque', ...ANTTI },
+    'happy-dance': { name: '快乐舞步', title: 'Happy Dance', ...ANTTI },
+    'friends-2': { name: '大家跳迪斯科', title: 'Disco con Tutti', ...KEVIN },
+    'friends-3': { name: '弦乐迪斯科', title: 'Stringed Disco', ...KEVIN },
+    'festival-2': { name: '热情舞曲', title: 'Notanico Merengue', ...KEVIN },
+  } },
+  { label: '怀旧', tracks: {
+    'bossabossa': { name: '轻柔舞曲', title: 'BossaBossa', ...KEVIN },
+    'casa-bossa-nova': { name: '温馨小屋', title: 'Casa Bossa Nova', ...KEVIN },
+    'no-frills-cumbia': { name: '南美小调', title: 'No Frills Cumbia', ...KEVIN },
+    'shanghai-blues': { name: '上海蓝调', title: 'Shanghai Blues', ...ANTTI },
+  } },
+  { label: '轻松欢快', tracks: {
+    'family-1': { name: '明亮欢快', title: 'Brightly Fancy', ...KEVIN },
+    'family-2': { name: '一切都好', title: 'Nothing Broken', ...KEVIN },
+    'family-3': { name: '彩虹', title: 'Rainbows', ...KEVIN },
+    'friends-1': { name: '海边庆祝', title: 'Beachfront Celebration', ...KEVIN },
+    'travel-1': { name: '活泼小曲', title: 'Peppy Pepe', ...KEVIN },
+    'travel-2': { name: '乡村摇摆', title: 'Hillbilly Swing', ...KEVIN },
+    'travel-3': { name: '俏皮节奏', title: 'Whimsy Groove', ...KEVIN },
+  } },
+];
+export const MUSIC = Object.assign({}, ...MUSIC_GROUPS.map(g => g.tracks));
 export const DEFAULT_THEME = 'family';
 export const TITLES = ['新年快乐', '全家福', '生日快乐', '美好旅行', '老友相聚'];
 

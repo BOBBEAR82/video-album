@@ -95,7 +95,7 @@ class CardPage extends Page {
       for (const item of entry.items) if (item.blob || item.thumb) thumbs.push(await createImageBitmap(item.blob || item.thumb));
       this.base(entry.kind === 'title' && art.cover ? 'cover' : 'back');
       this.words = this.canvas(this.W, this.H);
-      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else { art.end(thumbs); musicCredit(TRACKS[this.look.music]); } });
+      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else { art.end(thumbs); musicCredit(TRACKS[this.look.track]); } });
     } finally { thumbs.forEach(t => t.close()); }
   }
   draw(ctx, time) {
@@ -286,7 +286,7 @@ export class Painter {
 
 const lerp = (a, b, x) => a + (b - a) * Math.min(1, Math.max(0, x));
 let decoded = { url: null, buffer: null };
-async function loadMusic(name) {
+export async function loadMusic(name) {
   const url = `music/${name}.m4a`;
   if (decoded.url !== url) {
     const data = await (await fetch(url)).arrayBuffer();
@@ -382,7 +382,7 @@ export class Preview {
         ready = to;
       };
       if (this.sound) {
-        mixer = new Mixer(timeline, duration, await loadMusic(look.music));
+        mixer = new Mixer(timeline, duration, await loadMusic(look.track));
         this.volume = this.audio.createGain();
         this.volume.connect(this.audio.destination);
         await schedule();
@@ -443,7 +443,7 @@ export async function makeVideo(album, canvas, onProgress, signal) {
   const { timeline, duration } = buildTimeline(album), { look } = album;
   const frames = Math.round(duration * FPS), total = frames / FPS;
   const painter = new Painter(canvas, timeline, look);
-  const mixer = new Mixer(timeline, total, await loadMusic(look.music));
+  const mixer = new Mixer(timeline, total, await loadMusic(look.track));
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const video = new CanvasSource(canvas, { codec: 'avc', bitrate: VIDEO_BITRATE, keyFrameInterval: 2 });
   const audio = new AudioBufferSource({ codec: 'aac', bitrate: AUDIO_BITRATE });

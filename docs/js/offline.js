@@ -13,8 +13,8 @@ async function badFiles() {
   return bad;
 }
 
-// Calls onUpdate(apply) when a new version is ready. Resolves when everything is saved.
-export async function setUpOffline(onUpdate) {
+// Calls onUpdate(apply) when a new version is ready, and onProgress(0 to 1) while saving. Resolves when everything is saved.
+export async function setUpOffline(onUpdate, onProgress) {
   if (!('serviceWorker' in navigator)) throw new Error('no service worker');
   const registration = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
     .catch(async error => {
@@ -39,9 +39,14 @@ export async function setUpOffline(onUpdate) {
     if (document.visibilityState === 'visible') registration.update().then(offer, () => { /* no network */ });
   });
   let bad = ['cache'];
-  for (let i = 0; i < 240; i++) {
+  // Give up only when nothing new has arrived for a minute, so a slow network still finishes.
+  const total = Object.keys(self.PRECACHE.files).length + 2;
+  for (let count = 0, last = Date.now(); Date.now() - last < 60000;) {
     if (registration.active) bad = await badFiles();
     if (!bad.length) return;
+    const name = 'video-album-app-' + self.PRECACHE.version;
+    const now = await caches.has(name) ? (await (await caches.open(name)).keys()).length : 0;
+    if (now !== count) { count = now; last = Date.now(); onProgress(Math.min(1, now / total)); }
     await new Promise(resolve => setTimeout(resolve, 500));
   }
   throw new Error('not saved: ' + bad.join(', '));

@@ -138,6 +138,17 @@ async function main() {
     await tap('nextLook'); await check($('lookText').textContent.includes('第 2 种') && !$('lastLook').hidden, 'next style', $('lookText').textContent);
     await check(await contents() === kept, 'style keeps photos, order, captions and title', kept);
     await tap('lastLook'); await check($('lookText').textContent.includes('第 1 种'), 'back to the last style');
+    // music
+    const track = id => $('tracks').querySelector(`[data-id="${id}"]`), hear = async id => { track(id).click(); await until(() => !track(id).textContent.includes('马上'), 8); };
+    await tap('toMusic'); await check($('tracks').querySelectorAll('button').length === 29 && track('').getAttribute('aria-pressed') === 'true', '28 tracks, following the style');
+    const silent = []; for (const b of [...$('tracks').querySelectorAll('button')].slice(1)) { await hear(b.dataset.id); if (message() && !message().includes('没有放出来')) silent.push(b.textContent); if (b.getAttribute('aria-pressed') !== 'true') silent.push(b.dataset.id); }
+    await check(!silent.length, 'every track can be chosen', silent.join());
+    const lengths = await Promise.all([...$('tracks').querySelectorAll('button')].slice(1).map(async b => { const r = await fetch(`music/${b.dataset.id}.m4a`); return r.ok ? (await r.arrayBuffer()).byteLength : 0; }));
+    await check(Math.min(...lengths) > 1e6, 'every track has its file', `smallest ${Math.min(...lengths)}`);
+    await hear('pop-pipa'); await tap('musicDone'); await check(screen() === 'album' && $('toMusic').textContent.includes('流行琵琶'), 'chosen music shown on the album', $('toMusic').textContent);
+    await tap('nextLook'); await check(!$('toMusic').textContent.includes('流行琵琶'), 'a new style brings its own music', $('toMusic').textContent);
+    await tap('lastLook'); await check($('toMusic').textContent.includes('流行琵琶'), 'going back brings her music back');
+    await tap('toMusic'); await hear(''); await tap('musicDone'); await check($('toMusic').textContent.includes('明亮欢快'), 'back to the music of the style');
     // every theme and look draws without problems
     const music = new Set(), broken = [];
     for (const theme of ['家庭聚会', '朋友相聚', '旅行', '节日团圆']) {
@@ -158,6 +169,7 @@ async function main() {
     for (let i = 0; i < 4; i++) { await tap('toShape'); $('shapes').children[i].click(); await wait(120); sizes.push(`${$('stage').width}x${$('stage').height}`); }
     await check(sizes.join() === '540x720,720x540,540x960,960x540', 'four shapes', sizes.join());
     await tap('toShape'); $('shapes').children[2].click(); await wait(60);
+    await tap('toMusic'); await hear('dances-with-erhu'); await tap('musicDone');
     $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
     const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
     // title 3.4 + photo 4.48 + clip 5 + page of two photos 6.72 + ending 3.2, minus 4 changes of 0.8
@@ -222,7 +234,7 @@ async function main() {
     await check($('albums').textContent.includes('3 张照片，1 段视频'), 'album kept after closing', $('albums').textContent);
     $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
     await check(screen() === 'album' && !$('finished').hidden, 'finished video kept');
-    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长'), 'choices kept after closing');
+    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长') && $('toMusic').textContent.includes('二胡之舞'), 'choices kept after closing');
     $('finished').click(); await until(() => document.querySelector('#player video')?.readyState >= 1, 5);
     await check(document.querySelector('#player video').readyState >= 1, 'kept video loads');
     document.querySelector('#done .back').click(); await wait(100); $('edit').click(); await wait(100);

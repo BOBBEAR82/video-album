@@ -27,18 +27,18 @@ export const THEMES = {
 };
 // Who made the music. Its licence, CC BY 4.0, asks us to say so: the closing screen and 检查 do.
 export const MUSIC = {
-  'family-1': { title: 'Cattails', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'family-2': { title: 'Evening', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'family-3': { title: 'Summer Rain', by: 'Shane Ivers', from: 'www.silvermansound.com' },
-  'friends-1': { title: 'Happy Alley', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'friends-2': { title: 'Super Friendly', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'friends-3': { title: 'Bossa Antigua', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'travel-1': { title: 'Guzheng City', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'travel-2': { title: 'Thatched Villagers', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'travel-3': { title: 'Ripples', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'family-1': { title: 'Brightly Fancy', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'family-2': { title: 'Nothing Broken', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'family-3': { title: 'Rainbows', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'friends-1': { title: 'Beachfront Celebration', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'friends-2': { title: 'Disco con Tutti', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'friends-3': { title: 'Stringed Disco', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'travel-1': { title: 'Peppy Pepe', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'travel-2': { title: 'Hillbilly Swing', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'travel-3': { title: 'Whimsy Groove', by: 'Kevin MacLeod', from: 'incompetech.com' },
   'festival-1': { title: 'Shenyang', by: 'Kevin MacLeod', from: 'incompetech.com' },
-  'festival-2': { title: 'All The Tea In China', by: 'Shane Ivers', from: 'www.silvermansound.com' },
-  'festival-3': { title: 'Imperial China Cinematic', by: 'Shane Ivers', from: 'www.silvermansound.com' },
+  'festival-2': { title: 'Notanico Merengue', by: 'Kevin MacLeod', from: 'incompetech.com' },
+  'festival-3': { title: 'Mountain Emperor', by: 'Kevin MacLeod', from: 'incompetech.com' },
 };
 export const DEFAULT_THEME = 'family';
 export const TITLES = ['新年快乐', '全家福', '生日快乐', '美好旅行', '老友相聚'];

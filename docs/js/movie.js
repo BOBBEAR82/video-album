@@ -5,7 +5,8 @@ import {
   CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output,
 } from '../vendor/mediabunny.min.mjs';
 import { ART, layout, musicCredit, use } from './art.js';
-import { MUSIC as TRACKS } from './themes.js';
+import { Effect } from './effects.js';
+import { MOVES, MUSIC as TRACKS } from './themes.js';
 import { freeCanvas, makeCanvas } from './media.js';
 
 const FPS = 30, RATE = 48000, CHUNK = 5;
@@ -181,8 +182,11 @@ class PhotoPage extends Page {
 }
 
 // Puts the new page over the old one, which is already on the canvas. x goes from 0 to 1.
-function transition(ctx, image, look, x) {
-  const { width: W, height: H } = image, { move } = look, old = ctx.canvas;
+const MIXED = Object.keys(MOVES).filter(name => name !== 'mix');
+export function transition(ctx, image, look, x, index = 0) {
+  const { width: W, height: H } = image, old = ctx.canvas;
+  // 7 shares no factor with the number of ways, so all of them come by before any repeats.
+  const move = look.move === 'mix' ? MIXED[index * 7 % MIXED.length] : look.move;
   const part = (left, top, width, height) => { ctx.beginPath(); ctx.rect(left, top, width, height); ctx.clip(); ctx.drawImage(image, 0, 0); };
   ctx.save();
   if (move === 'slide') {
@@ -215,10 +219,25 @@ function transition(ctx, image, look, x) {
   } else if (move === 'circle') {
     ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.hypot(W, H) / 2 * x + 1, 0, Math.PI * 2); ctx.clip();
     ctx.drawImage(image, 0, 0);
+  } else if (move === 'heart') {
+    // Big enough at the end for the whole picture to fit inside.
+    const s = Math.hypot(W, H) * 1.5 * x ** 1.6 + 1;
+    ctx.beginPath(); ctx.moveTo(W / 2, H / 2 + s * .55);
+    ctx.bezierCurveTo(W / 2 - s * 1.1, H / 2 - s * .1, W / 2 - s * .55, H / 2 - s * .85, W / 2, H / 2 - s * .38);
+    ctx.bezierCurveTo(W / 2 + s * .55, H / 2 - s * .85, W / 2 + s * 1.1, H / 2 - s * .1, W / 2, H / 2 + s * .55);
+    ctx.clip(); ctx.drawImage(image, 0, 0);
+  } else if (move === 'blinds') {
+    const strip = W / 8;
+    ctx.beginPath(); for (let i = 0; i < 8; i++) ctx.rect(i * strip, 0, strip * x + (x === 1 ? 1 : 0), H);
+    ctx.clip(); ctx.drawImage(image, 0, 0);
+  } else if (move === 'zoom') {
+    const s = .25 + .75 * x;
+    ctx.globalAlpha = Math.min(1, x * 2.5); ctx.shadowColor = 'rgba(40,20,5,.45)'; ctx.shadowBlur = x < 1 ? W * .04 : 0;
+    ctx.drawImage(image, W * (1 - s) / 2, H * (1 - s) / 2, W * s, H * s);
   } else {
     // Through a plain colour, so words on two pages never mix.
     if (x >= .5) ctx.drawImage(image, 0, 0);
-    ctx.globalAlpha = x < .5 ? x * 2 : 2 - x * 2; ctx.fillStyle = look.through; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = x < .5 ? x * 2 : 2 - x * 2; ctx.fillStyle = look.through || '#fff3dc'; ctx.fillRect(0, 0, W, H);
   }
   ctx.restore();
 }
@@ -228,6 +247,7 @@ export class Painter {
   constructor(canvas, timeline, look) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d', { alpha: false });
     this.timeline = timeline; this.look = look; this.pages = new Map(); this.backgrounds = new Map();
+    if (look.effect) this.effect = new Effect(look.effect, canvas.width, canvas.height);
   }
   background(name) {
     if (!this.backgrounds.has(name)) {
@@ -260,11 +280,12 @@ export class Painter {
       if (local < entry.fadeIn) {
         this.spare ??= makeCanvas(this.canvas.width, this.canvas.height);
         await page.draw(this.spare.getContext('2d'), local);
-        transition(this.ctx, this.spare, this.look, ease(local / entry.fadeIn));
+        transition(this.ctx, this.spare, this.look, ease(local / entry.fadeIn), entry.index);
       } else {
         await page.draw(this.ctx, local);
       }
     }
+    this.effect?.draw(this.ctx, time);
     // Get the next page ready early, so the preview does not stop for it.
     const next = this.timeline[visible.at(-1).index + 1];
     if (next && next.start - time < 1.2) this.page(next);
@@ -278,7 +299,7 @@ export class Painter {
     for (const { page, ready } of this.pages.values()) { try { await ready.catch(() => {}); await page.close(); } catch { /* already closed */ } }
     this.pages.clear();
     this.backgrounds.forEach(freeCanvas); this.backgrounds.clear();
-    freeCanvas(this.spare);
+    freeCanvas(this.spare); this.effect?.close();
   }
 }
 

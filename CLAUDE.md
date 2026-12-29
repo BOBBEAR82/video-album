@@ -68,6 +68,12 @@ A personal iPhone web app that turns photos and video clips into a video album w
 - Proposed: three variations per theme. Build one per theme first, then add the rest.
 - Keep her photos, order, crops, captions and title. Provide a button to return to the previous style.
 
+### Effects and page changes
+Added at my request; both are optional.
+- 特效: snow, petals, leaves, balloons, fireworks, confetti, hearts or stars over the whole album. Off by default. 换个风格 keeps it.
+- 换页: ten ways to change from one page to the next, or a mix. By default it follows the look, and 换个风格 resets it.
+- Both screens show small moving samples made from her own photos.
+
 ### Built-in help
 - A short how-to video in Simplified Chinese, bundled so it plays offline, with large on-screen text.
 - Always reachable from a 帮助 button on the home screen. Add short step-by-step hints on each screen.
@@ -157,7 +163,6 @@ Run on my iPhone, then on hers:
 
 - **Her own voice over the photos:** record a short narration per photo, stored on the phone, with music lowered while she speaks. Keep the version 1 audio mixing easy to extend for this.
 - Holiday greeting templates, such as Spring Festival and birthdays.
-- Falling petals or snow effects.
 
 Never add: social feeds, ads, subscriptions or accounts.
 

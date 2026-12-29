@@ -1,6 +1,7 @@
-import { DEFAULT_THEME, LENGTHS, MUSIC, MUSIC_GROUPS, SHAPES, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
-import { importFile, keyOf } from './media.js';
-import { Preview, buildTimeline, inspect, loadMusic, makeVideo } from './movie.js';
+import { DEFAULT_THEME, LENGTHS, MOVES, MUSIC, MUSIC_GROUPS, SHAPES, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
+import { importFile, keyOf, makeCanvas } from './media.js';
+import { EFFECTS, Effect } from './effects.js';
+import { Preview, buildTimeline, inspect, loadMusic, makeVideo, transition } from './movie.js';
 import { dragToMove } from './drag.js';
 import { setUpEditor } from './editor.js';
 import { setUpOffline } from './offline.js';
@@ -62,20 +63,20 @@ async function soundReady() {
 
 // ---------- Album ----------
 
-// { id, created, items, theme, look, music, shape, length, title, captions, trims }
-// music is null while it follows the look.
+// { id, created, items, theme, look, music, move, effect, shape, length, title, captions, trims }
+// music and move are null while they follow the look. effect is null for none.
 // shape is null while it follows her photos. captions maps a photo's id to its text.
 // trims maps a clip's id to { from, to } in seconds. A changed photo keeps its own edit and original.
 let album = null;
-const fresh = () => ({ theme: DEFAULT_THEME, look: 0, music: null, shape: null, length: 'medium', title: '', captions: {}, trims: {} });
+const fresh = () => ({ theme: DEFAULT_THEME, look: 0, music: null, move: null, effect: null, shape: null, length: 'medium', title: '', captions: {}, trims: {} });
 const lookOf = a => THEMES[a.theme].looks[a.look];
 const trackOf = a => a.music || lookOf(a).music;
 const shapeOf = a => a.shape || bestShape(a.items);
 const trimmed = (a, item) => { const t = a.trims[item.id]; return t ? { ...item, first: item.first + t.from, seconds: t.to - t.from } : item; };
 // Everything the drawing code needs.
-const plan = a => ({ items: a.items.map(i => trimmed(a, i)), look: { ...lookOf(a), track: trackOf(a) }, photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, captions: a.captions });
+const plan = a => ({ items: a.items.map(i => trimmed(a, i)), look: { ...lookOf(a), track: trackOf(a), effect: a.effect, ...(a.move && { move: a.move }) }, photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, captions: a.captions });
 // Two albums with the same stamp make exactly the same video.
-const stampOf = a => JSON.stringify([a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.items.map(i => [i.id, a.captions[i.id] || '', ...[i.edit || a.trims[i.id]].filter(Boolean)]), ...(a.music && a.music !== lookOf(a).music ? [a.music] : [])]);
+const stampOf = a => JSON.stringify([a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.items.map(i => [i.id, a.captions[i.id] || '', ...[i.edit || a.trims[i.id]].filter(Boolean)]), ...(a.music && a.music !== lookOf(a).music ? [a.music] : []), ...(a.move ? [`move ${a.move}`] : []), ...(a.effect ? [`effect ${a.effect}`] : [])]);
 let removed = null;    // the last item taken out, for undo
 let saving = Promise.resolve(), saveFailed = false;
 // What could not be saved yet, by id: { run, item or record }. It stays here, in use, until a later try works.
@@ -89,7 +90,7 @@ function warnSave() {
 
 const recordOf = a => ({
   id: a.id, created: a.created, updated: Date.now(),
-  theme: a.theme, look: a.look, music: a.music, shape: a.shape, length: a.length, title: a.title, captions: { ...a.captions }, trims: { ...a.trims },
+  theme: a.theme, look: a.look, music: a.music, move: a.move, effect: a.effect, shape: a.shape, length: a.length, title: a.title, captions: { ...a.captions }, trims: { ...a.trims },
   order: a.items.map(i => i.id), thumb: a.items[0]?.thumb,
   photos: a.items.filter(i => i.kind === 'photo').length,
 });
@@ -194,6 +195,8 @@ async function openAlbum(record) {
     // Only take over choices this version knows.
     if (THEMES[record.theme]) { album.theme = record.theme; if (THEMES[record.theme].looks[record.look]) album.look = record.look; }
     if (MUSIC[record.music]) album.music = record.music;
+    if (MOVES[record.move]) album.move = record.move;
+    if (EFFECTS[record.effect]) album.effect = record.effect;
     if (SHAPES[record.shape]) album.shape = record.shape;
     if (LENGTHS[record.length]) album.length = record.length;
     album.title = record.title || ''; album.captions = { ...record.captions }; album.trims = { ...record.trims };
@@ -304,7 +307,7 @@ $('edit').onclick = () => { stopPreview(); goPhotos(); };
 
 // ---------- Style, title, length and shape: every one is optional ----------
 
-let before = null;   // the style she had before the last change: { theme, look, music }
+let before = null;   // the style she had before the last change: { theme, look, music, move }
 const labelled = (button, name, value) => {
   const small = document.createElement('small');
   small.textContent = value;
@@ -320,19 +323,21 @@ function drawChoices() {
   labelled($('toTitle'), '标题', album.title || '没有');
   labelled($('toLength'), '长短', LENGTHS[album.length].label);
   labelled($('toShape'), '形状', SHAPES[shapeOf(album)].label);
+  labelled($('toEffect'), '特效', album.effect ? EFFECTS[album.effect].label : '没有');
+  labelled($('toMove'), '换页', album.move ? MOVES[album.move] : '跟着风格');
 }
-// A new style brings its own music. Going back also brings back the music she chose.
-function setStyle(theme, look, music = null) {
-  const now = { theme: album.theme, look: album.look, music: album.music };
+// A new style brings its own music and way of changing pages. Going back also brings back what she chose. The effect stays.
+function setStyle(theme, look, music = null, move = null) {
+  const now = { theme: album.theme, look: album.look, music: album.music, move: album.move };
   if (now.theme === theme && now.look === look) return;
   before = now;
-  Object.assign(album, { theme, look, music });
+  Object.assign(album, { theme, look, music, move });
 }
 // Applies a choice, saves it, and shows it straight away.
 function choice(values) { Object.assign(album, values); saveAlbum(); goAlbum(); }
 
 $('nextLook').onclick = () => { unlockSound(); setStyle(album.theme, (album.look + 1) % THEMES[album.theme].looks.length); choice({}); };
-$('lastLook').onclick = () => { unlockSound(); const { theme, look, music } = before; setStyle(theme, look, music); choice({}); };
+$('lastLook').onclick = () => { unlockSound(); const { theme, look, music, move } = before; setStyle(theme, look, music, move); choice({}); };
 
 function options(box, list, current, pick) {
   $(box).replaceChildren(...list.map(({ value, label, detail, extra, wide }) => {
@@ -433,6 +438,47 @@ $('toShape').onclick = () => {
   });
   options('shapes', [...list, { value: null, label: '按照片自动选', wide: true }], album.shape, shape => choice({ shape }));
 };
+// Small moving samples, made from her own photos.
+async function samples(name, box, list, current, pick, draw) {
+  stopPreview(); show(name);
+  const mine = album, side = 240, height = 180, run = [];
+  options(box, list.map(entry => {
+    if (!entry.sample) return { ...entry, wide: true };
+    const extra = makeCanvas(side, height);
+    run.push([extra, entry.value]);
+    return { ...entry, extra };
+  }), current, pick);
+  const pictures = [];
+  for (const { thumb } of mine.items.slice(0, 2)) {
+    const canvas = makeCanvas(side, height), ctx = canvas.getContext('2d');
+    try { const image = await createImageBitmap(thumb); ctx.drawImage(image, 0, (height - side) / 2, side, side); image.close(); } catch { ctx.fillStyle = '#8fb8d8'; ctx.fillRect(0, 0, side, height); }
+    pictures.push(canvas);
+  }
+  // With only one photo, the second page is a plain colour.
+  if (pictures.length < 2) { const canvas = makeCanvas(side, height), ctx = canvas.getContext('2d'); ctx.fillStyle = '#e9a13b'; ctx.fillRect(0, 0, side, height); pictures.push(canvas); }
+  const started = performance.now(), draws = run.map(([canvas, value]) => draw(value, canvas));
+  const frame = () => {
+    if (screenName !== name || album !== mine) { draws.forEach(d => d.close?.()); return; }
+    const time = (performance.now() - started) / 1000;
+    run.forEach(([canvas], i) => draws[i].paint(canvas.getContext('2d'), pictures, time));
+    requestAnimationFrame(frame);
+  };
+  frame();
+}
+$('toEffect').onclick = () => samples('effect', 'effects',
+  [{ value: null, label: '不要特效' }, ...Object.entries(EFFECTS).map(([value, e]) => ({ value, label: e.label, sample: true }))],
+  album.effect, effect => choice({ effect }), (value, canvas) => {
+    const effect = new Effect(value, canvas.width, canvas.height, 1.8);
+    return { paint(ctx, [picture], time) { ctx.drawImage(picture, 0, 0); effect.draw(ctx, time + 1.5); }, close: () => effect.close() };
+  });
+$('toMove').onclick = () => samples('move', 'moves',
+  [{ value: null, label: '跟着风格自动配' }, { value: 'mix', label: MOVES.mix }, ...Object.entries(MOVES).filter(([value]) => value !== 'mix').map(([value, label]) => ({ value, label, sample: true }))],
+  album.move, move => choice({ move }), move => ({ paint(ctx, pictures, time) {
+    // Hold a picture for a second, then change to the other one.
+    const turn = Math.floor(time / 2), x = Math.min(1, Math.max(0, time % 2 - 1)), from = pictures[turn % 2], to = pictures[(turn + 1) % 2];
+    ctx.drawImage(from, 0, 0);
+    if (x) transition(ctx, to, { move }, x * x * (3 - 2 * x));
+  } }));
 for (const id of ['titleInput', 'captionInput']) {
   $(id).onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) $(id === 'titleInput' ? 'titleUse' : 'captionUse').click(); };
 }
@@ -566,7 +612,7 @@ $('make').onclick = async () => {
       mine.abort.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')));
     });
     const blob = await Promise.race([makeVideo(plan(target), canvas, progress, mine.abort.signal), stuck]);
-    report.make = { online: navigator.onLine, theme: `${target.theme}-${target.look + 1}`, music: trackOf(target), photos: target.items.filter(i => i.kind === 'photo').length, clips: target.items.filter(i => i.kind === 'clip').length, seconds: +((performance.now() - started) / 1000).toFixed(1), leftApp: mine.leftApp, ...await inspect(blob) };
+    report.make = { online: navigator.onLine, theme: `${target.theme}-${target.look + 1}`, music: trackOf(target), move: target.move || 'auto', effect: target.effect || 'none', photos: target.items.filter(i => i.kind === 'photo').length, clips: target.items.filter(i => i.kind === 'clip').length, seconds: +((performance.now() - started) / 1000).toFixed(1), leftApp: mine.leftApp, ...await inspect(blob) };
     finished = { albumId: target.id, stamp, blob, poster };
     keepLog();
     const video = finished;
@@ -640,7 +686,7 @@ $('save').onclick = async () => {
 
 $('new').onclick = () => choose('new');
 $('add').onclick = () => choose('add');
-const back = { theme: () => goAlbum(), music: () => { stopListening(); goAlbum(); }, title: () => { keepTyping(); goAlbum(); }, length: () => goAlbum(), shape: () => goAlbum(), caption: () => { keepTyping(); goPhotos(captionItem); }, one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
+const back = { theme: () => goAlbum(), music: () => { stopListening(); goAlbum(); }, title: () => { keepTyping(); goAlbum(); }, length: () => goAlbum(), effect: () => goAlbum(), move: () => goAlbum(), shape: () => goAlbum(), caption: () => { keepTyping(); goPhotos(captionItem); }, one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
 function leavePhotosOrHome() { if (album.items.length) goAlbum(); else goHome(); }
 for (const button of document.querySelectorAll('.back')) button.onclick = () => { unlockSound(); back[screenName](); };
 

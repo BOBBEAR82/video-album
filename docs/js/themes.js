@@ -2,7 +2,7 @@
 // Each theme has three looks. 换个风格 moves to the next look within the same theme.
 //   music: its own tune, and the name of the design in art.js
 //   photo: seconds per photo     fade: seconds per transition     zoom: slow push in or out
-//   move: turn, slide, rise, wipe, circle, doors, or through a plain colour
+//   move: one of MOVES, or through a plain colour
 export const THEMES = {
   family: { label: '家庭聚会', looks: [
     { music: 'family-1', photo: 4, fade: 1, move: 'turn', zoom: .02 },       // old photo album
@@ -70,6 +70,11 @@ export const MUSIC_GROUPS = [
   } },
 ];
 export const MUSIC = Object.assign({}, ...MUSIC_GROUPS.map(g => g.tracks));
+// Ways to change from one page to the next. The drawing is in movie.js.
+export const MOVES = {
+  mix: '每次都不一样', turn: '翻页', slide: '左右滑', rise: '上下滑', fade: '淡入淡出', wipe: '慢慢擦开',
+  circle: '圆形打开', heart: '爱心打开', doors: '开门', blinds: '百叶窗', zoom: '放大出现',
+};
 export const DEFAULT_THEME = 'family';
 export const TITLES = ['新年快乐', '全家福', '生日快乐', '美好旅行', '老友相聚'];
 

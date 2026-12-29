@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, ENDINGS, LENGTHS, MUSIC, MUSIC_GROUPS, SHAPES, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
+import { DEFAULT_THEME, ENDINGS, LENGTHS, MUSIC, MUSIC_GROUPS, SHAPES, SUBS, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
 import { importFile, keyOf, makeCanvas } from './media.js';
 import { EFFECTS, Effect } from './effects.js';
 import { Preview, buildTimeline, inspect, loadMusic, makeVideo } from './movie.js';
@@ -63,21 +63,22 @@ async function soundReady() {
 
 // ---------- Album ----------
 
-// { id, created, items, theme, look, music, effect, shape, length, title, ending, captions, trims }
-// music is null while it follows the look. effect is null for none.
+// { id, created, items, theme, look, music, effect, shape, length, title, sub, ending, captions, trims }
+// music and sub, the small line under the title, are null while they follow the look. effect is null for none.
 // shape is null while it follows her photos. captions maps a photo's id to its text.
 // trims maps a clip's id to { from, to } in seconds. A changed photo keeps its own edit and original.
 let album = null;
-const fresh = () => ({ theme: DEFAULT_THEME, look: 0, music: null, effect: null, shape: null, length: 'medium', title: '', ending: '', captions: {}, trims: {} });
+const fresh = () => ({ theme: DEFAULT_THEME, look: 0, music: null, effect: null, shape: null, length: 'medium', title: '', sub: null, ending: '', captions: {}, trims: {} });
 const lookOf = a => THEMES[a.theme].looks[a.look];
 const trackOf = a => a.music || lookOf(a).music;
 const shapeOf = a => a.shape || bestShape(a.items);
 const trimmed = (a, item) => { const t = a.trims[item.id]; return t ? { ...item, first: item.first + t.from, seconds: t.to - t.from } : item; };
 // Everything the drawing code needs.
-const plan = a => ({ items: a.items.map(i => trimmed(a, i)), look: { ...lookOf(a), track: trackOf(a), effect: a.effect }, photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, ending: a.ending, captions: a.captions });
+const subOf = a => a.sub ?? lookOf(a).sub ?? '';
+const plan = a => ({ items: a.items.map(i => trimmed(a, i)), look: { ...lookOf(a), track: trackOf(a), effect: a.effect }, photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, sub: subOf(a), ending: a.ending, captions: a.captions });
 // Two albums with the same stamp make exactly the same video. Raise DRAWING when the drawing changes, so an old video is not offered.
 const DRAWING = 3;
-const stampOf = a => JSON.stringify([DRAWING, a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.ending, a.items.map(i => [i.id, a.captions[i.id] || '', ...[i.edit || a.trims[i.id]].filter(Boolean)]), ...(a.music && a.music !== lookOf(a).music ? [a.music] : []), ...(a.effect ? [`effect ${a.effect}`] : [])]);
+const stampOf = a => JSON.stringify([DRAWING, a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.ending, a.items.map(i => [i.id, a.captions[i.id] || '', ...[i.edit || a.trims[i.id]].filter(Boolean)]), ...(a.music && a.music !== lookOf(a).music ? [a.music] : []), ...(a.effect ? [`effect ${a.effect}`] : []), ...(a.title && a.sub !== null ? [`sub ${a.sub}`] : [])]);
 let removed = null;    // the last item taken out, for undo
 let saving = Promise.resolve(), saveFailed = false;
 // What could not be saved yet, by id: { run, item or record }. It stays here, in use, until a later try works.
@@ -91,7 +92,7 @@ function warnSave() {
 
 const recordOf = a => ({
   id: a.id, created: a.created, updated: Date.now(),
-  theme: a.theme, look: a.look, music: a.music, effect: a.effect, shape: a.shape, length: a.length, title: a.title, ending: a.ending, captions: { ...a.captions }, trims: { ...a.trims },
+  theme: a.theme, look: a.look, music: a.music, effect: a.effect, shape: a.shape, length: a.length, title: a.title, sub: a.sub, ending: a.ending, captions: { ...a.captions }, trims: { ...a.trims },
   order: a.items.map(i => i.id), thumb: a.items[0]?.thumb,
   photos: a.items.filter(i => i.kind === 'photo').length,
 });
@@ -199,7 +200,7 @@ async function openAlbum(record) {
     if (EFFECTS[record.effect]) album.effect = record.effect;
     if (SHAPES[record.shape]) album.shape = record.shape;
     if (LENGTHS[record.length]) album.length = record.length;
-    album.title = record.title || ''; album.ending = record.ending || ''; album.captions = { ...record.captions }; album.trims = { ...record.trims };
+    album.title = record.title || ''; album.sub = record.sub ?? null; album.ending = record.ending || ''; album.captions = { ...record.captions }; album.trims = { ...record.trims };
     before = null;
     goAlbum();
     if (items.length < record.order.length) say('有几张照片没有找到，其他的都在。');
@@ -321,6 +322,8 @@ function drawChoices() {
   labelled($('toTheme'), '主题', label);
   labelled($('toMusic'), '音乐', MUSIC[trackOf(album)].name);
   labelled($('toTitle'), '标题', album.title || '没有');
+  $('toSub').hidden = !album.title;
+  labelled($('toSub'), '标题下的小字', subOf(album) || '没有');
   labelled($('toEnding'), '结尾', album.ending || '没有');
   labelled($('toLength'), '长短', LENGTHS[album.length].label);
   labelled($('toShape'), '形状', SHAPES[shapeOf(album)].label);
@@ -411,13 +414,13 @@ $('toMusic').onclick = () => {
   drawTracks();
 };
 $('musicDone').onclick = () => { unlockSound(); back.music(); };
-// The opening and closing words: ready-made, her own, or none.
-function wordsScreen(name, button, list, none, missing) {
+// The title, the small line under it, and the closing words: ready-made, her own, or none.
+function wordsScreen(name, button, list, none, missing, first = []) {
   const input = $(`${name}Input`);
   $(button).onclick = () => {
     stopPreview(); show(name);
-    options(`${name}s`, [...list.map(t => ({ value: t, label: t })), { value: '', label: none }], album[name], words => choice({ [name]: words }));
-    input.value = list.includes(album[name]) ? '' : album[name];
+    options(`${name}s`, [...first, ...list.map(t => ({ value: t, label: t })), { value: '', label: none }], album[name], words => choice({ [name]: words }));
+    input.value = list.includes(album[name]) ? '' : album[name] || '';
   };
   $(`${name}Use`).onclick = () => {
     unlockSound();
@@ -426,6 +429,7 @@ function wordsScreen(name, button, list, none, missing) {
   };
 }
 wordsScreen('title', 'toTitle', TITLES, '不要标题', '请先写几个字，或者点上面的标题。');
+wordsScreen('sub', 'toSub', SUBS, '不要小字', '请先写几个字，或者点上面的小字。', [{ value: null, label: '跟着风格' }]);
 wordsScreen('ending', 'toEnding', ENDINGS, '不要结尾', '请先写几个字，或者点上面的结尾。');
 $('toLength').onclick = () => {
   stopPreview(); show('length');
@@ -461,7 +465,7 @@ $('toEffect').onclick = async () => {
   };
   frame();
 };
-for (const name of ['title', 'ending', 'caption']) {
+for (const name of ['title', 'sub', 'ending', 'caption']) {
   $(`${name}Input`).onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) $(`${name}Use`).click(); };
 }
 
@@ -542,7 +546,7 @@ function setCaption(text) {
 // Keeps words she typed, even if she goes back or closes the app without tapping the button.
 function keepTyping() {
   if (screenName === 'caption') setCaption($('captionInput').value.trim());
-  if (screenName !== 'title' && screenName !== 'ending') return;
+  if (!['title', 'sub', 'ending'].includes(screenName)) return;
   const words = $(`${screenName}Input`).value.trim();
   if (words && words !== album[screenName]) { album[screenName] = words; saveAlbum(); }
 }
@@ -669,7 +673,7 @@ $('save').onclick = async () => {
 
 $('new').onclick = () => choose('new');
 $('add').onclick = () => choose('add');
-const back = { theme: () => goAlbum(), music: () => { stopListening(); goAlbum(); }, title: () => { keepTyping(); goAlbum(); }, ending: () => { keepTyping(); goAlbum(); }, length: () => goAlbum(), effect: () => goAlbum(), shape: () => goAlbum(), caption: () => { keepTyping(); goPhotos(captionItem); }, one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
+const back = { theme: () => goAlbum(), music: () => { stopListening(); goAlbum(); }, title: () => { keepTyping(); goAlbum(); }, sub: () => { keepTyping(); goAlbum(); }, ending: () => { keepTyping(); goAlbum(); }, length: () => goAlbum(), effect: () => goAlbum(), shape: () => goAlbum(), caption: () => { keepTyping(); goPhotos(captionItem); }, one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
 function leavePhotosOrHome() { if (album.items.length) goAlbum(); else goHome(); }
 for (const button of document.querySelectorAll('.back')) button.onclick = () => { unlockSound(); back[screenName](); };
 

@@ -131,6 +131,11 @@ async function main() {
     await tap('titleUse'); await check(screen() === 'title' && message(), 'empty title explained', message());
     await option('titles', '全家福'); await check(screen() === 'album' && $('toTitle').textContent.includes('全家福') && $('finished').hidden, 'title chosen');
     await tap('toTitle'); $('titleInput').value = '苏姨七十五岁生日'; await tap('titleUse'); await check($('toTitle').textContent.includes('苏姨七十五岁生日'), 'own title');
+    await check(!$('toSub').hidden && $('toSub').textContent.includes('我们的相册'), 'small line follows the style');
+    await tap('toSub'); await option('subs', '不要小字'); await check(screen() === 'album' && $('toSub').textContent.includes('没有'), 'small line taken off');
+    await tap('toSub'); await option('subs', '岁岁平安'); await check($('toSub').textContent.includes('岁岁平安'), 'small line chosen');
+    await tap('toSub'); await option('subs', '跟着风格'); await check($('toSub').textContent.includes('我们的相册'), 'small line back to the style');
+    await tap('toSub'); $('subInput').value = '写给妈妈'; await tap('subUse'); await check($('toSub').textContent.includes('写给妈妈'), 'own small line');
     await check($('toEnding').textContent.includes('没有'), 'no closing words by default');
     await tap('toEnding'); await option('endings', '下次再聚'); await check(screen() === 'album' && $('toEnding').textContent.includes('下次再聚'), 'closing words chosen');
     await tap('toEnding'); await option('endings', '不要结尾'); await check($('toEnding').textContent.includes('没有'), 'closing words taken off');
@@ -250,7 +255,7 @@ async function main() {
     await check($('albums').textContent.includes('3 张照片，1 段视频'), 'album kept after closing', $('albums').textContent);
     $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
     await check(screen() === 'album' && !$('finished').hidden, 'finished video kept');
-    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长') && $('toMusic').textContent.includes('二胡之舞') && $('toEnding').textContent.includes('爱你们') && $('toEffect').textContent.includes('烟花'), 'choices kept after closing');
+    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长') && $('toMusic').textContent.includes('二胡之舞') && $('toSub').textContent.includes('写给妈妈') && $('toEnding').textContent.includes('爱你们') && $('toEffect').textContent.includes('烟花'), 'choices kept after closing');
     $('finished').click(); await until(() => document.querySelector('#player video')?.readyState >= 1, 5);
     await check(document.querySelector('#player video').readyState >= 1, 'kept video loads');
     document.querySelector('#done .back').click(); await wait(100); $('edit').click(); await wait(100);

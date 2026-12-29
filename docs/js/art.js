@@ -53,12 +53,16 @@ function put(m, x, y, colour) {
   });
 }
 const text = (t, x, y, size, colour, weight = 600, gap = 0) => put(fitText(t, size, { width: 9999, lines: 1, weight, gap }), x, y, colour);
-// A big title, centred on y, with a small line under it if there is one.
+// The small line under a title, always on one line. null if there is none.
+const small = (t, width, gap = 4) => t ? fitText(t, 30, { width, lines: 1, weight: 600, gap }) : null;
+// Whether a title can be at its full size: a long one takes two lines, too much for a wide, low picture.
+const roomy = t => H > 600 || [...t].length <= 8;
+// A big title, centred on y, with a small line under it if there is one. line: where a rule between the two goes.
 function headline(t, sub, y, colour, subColour, size = 84, gap = 6, width = W - 90) {
   const m = fitText(t, size, { gap, width }), all = m.h + (sub ? 52 : 0);
   put(m, W / 2, y - all / 2 + m.h / 2, colour);
-  if (sub) text(sub, W / 2, y + all / 2 - 18, 30, subColour, 600, 4);
-  return m;
+  if (sub) put(small(sub, width), W / 2, y + all / 2 - 18, subColour);
+  return { ...m, line: y + m.h / 2 + (sub ? -20 : 6) };
 }
 
 // ---------- Drawing helpers ----------
@@ -253,30 +257,29 @@ function tiles(t, y) {
       box(-s / 2 + 8, -s / 2 + 11, s, s, '#1f1b3a', 10); box(-s / 2, -s / 2, s, s, light ? '#fff' : '#ffd23f', 10); text(k, 0, 2, s * .66, light ? '#5b4bd6' : '#d8382c', 800);
     });
   });
+  return y + rows * (s + 16) / 2;
 }
-// A shape behind a title that grows with it.
-const behind = (m, x, y) => [m.width + x * 2, m.h + y * 2];
 const mini = (i, x, y, r, s) => at(x, y, r, () => { const [a, b] = whole(i, s, s); shade(() => box(-a / 2 - 10, -b / 2 - 10, a + 20, b + 40, '#fff', 4), 12, 7); c.drawImage(i, -a / 2, -b / 2, a, b); });
 const birds = (x, y) => { c.strokeStyle = '#fff'; c.lineWidth = 3; for (const [a, b] of [[0, 20], [40, 0], [85, 28]]) for (const q of [-9, 9]) { c.beginPath(); c.arc(x + a + q, y + b, 10, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); } };
 
 // ---------- The 12 looks ----------
 // back: background     card: photo frame     pad: frame width at the sides, top and bottom
 // tilt: how crooked photos lie     edge: free space round the page: sides, top and bottom
-// title and end get small pictures of the first photos.
+// title gets the words, the small line under them (it may be empty) and small pictures of the first photos; end the same without a small line.
 export const ART = {
   'family-1': { back: paper, cover, card: mounted, pad: [18, 18, 18], tilt: .03, edge: [40, 34], caption: underlined,
-    title: t => {
-      const m = fitText(t, 78, { width: W - 220, gap: 6 }), [w, h] = [Math.max(m.width, 190) + 76, m.h + 100], x = W / 2 + 28, y = H > W ? H * .44 : H / 2;
+    title: (t, sub) => {
+      const m = fitText(t, 78, { width: W - 220, gap: 6 }), s = small(sub, W - 220, 3), [w, h] = [Math.max(m.width, s?.width || 0, 190) + 76, m.h + (s ? 100 : 60)], x = W / 2 + 28, y = H > W ? H * .44 : H / 2;
       shade(() => box(x - w / 2, y - h / 2, w, h, '#f6e8cd', 6), 10, 5); c.strokeStyle = '#b98a45'; c.lineWidth = 2; c.strokeRect(x - w / 2 + 10, y - h / 2 + 10, w - 20, h - 20);
-      put(m, x, y - 20, '#6b2414'); text('我们的相册', x, y + h / 2 - 38, 30, '#8a5a30', 600, 3);
+      put(m, x, y - (s ? 20 : 0), '#6b2414'); if (s) put(s, x, y + h / 2 - 38, '#8a5a30');
       if (H > W) flower(x, H * .73, 38, '#e3b964', '#f3d58e', '#8b2f25');
     },
     end: t => { const y = H / 2 - 120; flower(W / 2, y, 50, '#c9694f', '#e39a78', '#f8d98a'); leaf(W / 2 + 42, y + 10, .25, 80, '#9a9a5c'); leaf(W / 2 - 42, y + 10, 2.9, 80, '#9a9a5c'); headline(t, '', H / 2 + 40, '#6b2414', '', 68, 5); } },
   'family-2': { back: wall, card: wood, pad: [28, 58, 28], tilt: 0, edge: [26, 24], caption: plaque,
-    title: t => {
-      const m = fitText(t, 82, { width: W - 190, gap: 6 }), [w, h] = [Math.max(m.width, 200) + 120, m.h + 132], x = (W - w) / 2, y = (H - h) / 2;
+    title: (t, sub) => {
+      const m = fitText(t, 82, { width: W - 190, gap: 6 }), s = small(sub, W - 190, 5), [w, h] = [Math.max(m.width, s?.width || 0, 200) + 120, m.h + (s ? 132 : 92)], x = (W - w) / 2, y = (H - h) / 2;
       shade(() => box(x, y, w, h, '#6a3b1c', 4), 18, 10, .6); box(x + 4, y + 4, w - 8, h - 8, '#94592c'); box(x + 20, y + 20, w - 40, h - 40, '#d6a65a'); box(x + 26, y + 26, w - 52, h - 52, '#fff8ea');
-      put(m, W / 2, H / 2 - 20, '#7f3b2b'); text('温暖的家', W / 2, y + h - 58, 30, '#94592c', 600, 5);
+      put(m, W / 2, H / 2 - (s ? 20 : 0), '#7f3b2b'); if (s) put(s, W / 2, y + h - 58, '#94592c');
     },
     end: (t, [i]) => {
       const side = W > H, x = side ? W * .27 : W / 2, y = side ? H / 2 + 10 : H * .33;
@@ -285,28 +288,33 @@ export const ART = {
       put(fitText(t, 74, { width: i && side ? W * .42 : W - 60, gap: 6 }), X, Y, '#ffe9c4');
     } },
   'family-3': { back: blush, card: soft, pad: [18, 18, 18], tilt: 0, edge: [36, 34], caption: written('#8f3d32'),
-    title: t => { const r = Math.min(W, H) * .36; ring(W / 2, H / 2, r, '#e9a28f', 3); ring(W / 2, H / 2, r - 10, '#f3c4b4', 1.5); headline(t, '幸福的一家', H / 2, '#a5483b', '#b0604e', 82, 6, r * 1.72); },
+    title: (t, sub) => { const r = Math.min(W, H) * .36; ring(W / 2, H / 2, r, '#e9a28f', 3); ring(W / 2, H / 2, r - 10, '#f3c4b4', 1.5); headline(t, sub, H / 2, '#a5483b', '#b0604e', 82, 6, r * 1.72); },
     end: t => headline(t, '', H / 2, '#a5483b') },
 
   'friends-1': { back: party, card: instant, pad: [16, 28, 38], tilt: .05, edge: [30, 24], note: true, caption: sticker('#ff5d5d', '#fff'),
-    title: (t, [p]) => {
-      const m = fitText(t, 82, { gap: 5, width: W - 110 }), [w, h] = behind(m, 36, 16), y = p ? H * .74 : H / 2;
+    title: (t, sub, [p]) => {
+      const m = fitText(t, roomy(t) ? 82 : 62, { gap: 5, width: W - 110 }), s = small(sub, W - 110), [w, h] = [Math.max(m.width, s?.width || 0) + 72, m.h + (s ? 78 : 32)], y = p ? Math.min(H * .74 + (s ? 16 : 0), H - h / 2 - 26) : H / 2;
       if (p) mini(p, W / 2, H * .34, -.06, Math.min(260, H * .42));
-      at(W / 2, y, -.03, () => { box(-w / 2 + 6, -h / 2 + 8, w, h, '#31302e', 18); box(-w / 2, -h / 2, w, h, '#ff5d5d', 18); put(m, 0, 0, '#fff'); });
+      at(W / 2, y, -.03, () => { box(-w / 2 + 6, -h / 2 + 8, w, h, '#31302e', 18); box(-w / 2, -h / 2, w, h, '#ff5d5d', 18); put(m, 0, s ? -20 : 0, '#fff'); if (s) put(s, 0, h / 2 - 38, '#fff'); });
     },
     end: t => at(W / 2, H / 2, .03, () => { shade(() => box(-215, -150, 430, 300, '#fff', 6), 14, 8); put(fitText(t, 76, { width: 360, gap: 2 }), 0, 6, '#e8453f'); tape(0, -150, -.05, '#2ab7a9', 120); }) },
   'friends-2': { back: blocks, card: pop, pad: [18, 16, 28], tilt: .035, edge: [26, 26], caption: sticker('#fff', '#5b4bd6'),
-    title: t => {
-      if ([...t].length <= 9 && !/[A-Za-z0-9 ]/.test(t)) { tiles(t, H / 2); return; }
-      const m = fitText(t, 80, { width: W - 130, lines: 3 }), [w, h] = behind(m, 36, 30);
-      at(W / 2, H / 2, -.03, () => { box(-w / 2 + 9, -h / 2 + 11, w, h, '#1f1b3a', 24); box(-w / 2, -h / 2, w, h, '#fff', 24); put(m, 0, 0, '#5b4bd6'); });
+    title: (t, sub) => {
+      const s = small(sub, W - 130);
+      if ([...t].length <= 9 && !/[A-Za-z0-9 ]/.test(t)) {
+        const bottom = tiles(t, H / 2 - (s ? 36 : 0));
+        if (s) at(W / 2, bottom + 46, -.02, () => { box(-s.width / 2 - 24, -26, s.width + 48, 52, '#fff', 26); put(s, 0, 0, '#5b4bd6'); });
+        return;
+      }
+      const m = fitText(t, 80, { width: W - 130, lines: 3 }), [w, h] = [Math.max(m.width, s?.width || 0) + 72, m.h + (s ? 106 : 60)];
+      at(W / 2, H / 2, -.03, () => { box(-w / 2 + 9, -h / 2 + 11, w, h, '#1f1b3a', 24); box(-w / 2, -h / 2, w, h, '#fff', 24); put(m, 0, s ? -20 : 0, '#5b4bd6'); if (s) put(s, 0, h / 2 - 48, '#d8382c'); });
     },
     end: t => {
       const m = fitText(t, 78, { width: 350, gap: 4 }), w = Math.max(400, m.width + 110), h = m.h + 80;
       at(W / 2, H / 2, -.05, () => { box(-w / 2 + 10, -h / 2 + 12, w, h, '#1f1b3a', h / 2); box(-w / 2, -h / 2, w, h, '#fff', h / 2); put(m, 0, 0, '#5b4bd6'); });
     } },
   'friends-3': { back: retro, card: bare, pad: [8, 38, 38], tilt: .03, edge: [14, 20], behind: film, caption: sticker('#f4c95d', '#12343b', 0),
-    title: t => { const m = headline(t, '一部关于我们的电影', H / 2, '#fff3d0', '#f4c95d', 88, 6, W > H ? W - 330 : W - 70); poly([[W / 2 - 160, H / 2 + m.h / 2 - 20], [W / 2 + 160, H / 2 + m.h / 2 - 20]], '#f4c95d', 5); },
+    title: (t, sub) => { const m = headline(t, sub, H / 2, '#fff3d0', '#f4c95d', 88, 6, W > H ? W - 330 : W - 70); poly([[W / 2 - 160, m.line], [W / 2 + 160, m.line]], '#f4c95d', 5); },
     end: t => { disc(W / 2, H / 2, 164, '#12343b'); ring(W / 2, H / 2, 164, '#fff3d0', 6); ring(W / 2, H / 2, 150, '#fff3d0', 2); put(fitText(t, 62, { width: 256, gap: 2 }), W / 2, H / 2, '#fff3d0'); } },
 
   'travel-1': { back: sky, card: postcard, pad: [23, 23, 23], tilt: .035, edge: [28, 30], caption: tag,
@@ -314,12 +322,12 @@ export const ART = {
       route([30, H - 50, W * .35, H - 130, W * .65, H + 20, W - 50, H - 90], '#d2453d');
       where(taken, [[W - 48, H - 96, 34, (x, y) => plane(x, y, -.6, '#24506e')], [W - 50, 50, 34, (x, y) => plane(x, y, -.6, '#24506e')]]);
     },
-    title: (t, [i]) => {
-      const m = fitText(t, 74, { width: Math.min(W - 210, 520), gap: 2 }), w = Math.max(m.width + 110, 420), h = m.h + 200;
+    title: (t, sub, [i]) => {
+      const most = Math.min(W - 210, 520), m = fitText(t, 74, { width: most, gap: 2 }), s = small(sub, most), w = Math.max(m.width + 110, (s?.width || 0) + 110, 420), h = m.h + (s ? 246 : 200);
       route([50, H - 60, W * .3, H - 140, W * .6, H + 10, W - 80, H - 90], '#d2453d'); plane(W - 58, H - 108, -.6, '#24506e', 1.2);
       at(W / 2, H * .45, -.03, () => {
         shade(() => box(-w / 2, -h / 2, w, h, '#fdf8ec'), 16, 9); air(-w / 2, -h / 2, w, h, 16);
-        put(m, 0, 6, '#24506e'); for (const y of [h / 2 - 76, h / 2 - 46]) poly([[-w / 2 + 44, y], [w / 2 - 190, y]], '#c9bfa4', 2);
+        put(m, 0, s ? -17 : 6, '#24506e'); if (s) put(s, 0, m.h / 2 + 2, '#a1373a'); for (const y of [h / 2 - 76, h / 2 - 46]) poly([[-w / 2 + 44, y], [w / 2 - 190, y]], '#c9bfa4', 2);
         if (i) at(w / 2 - 62, -h / 2 + 62, .04, () => { const [a, b] = whole(i, 70, 70); box(-a / 2 - 7, -b / 2 - 7, a + 14, b + 14, '#fff'); c.strokeStyle = '#d8ccb0'; c.lineWidth = 2; c.setLineDash([3, 4]); c.strokeRect(-a / 2 - 7, -b / 2 - 7, a + 14, b + 14); c.setLineDash([]); c.drawImage(i, -a / 2, -b / 2, a, b); });
         at(w / 2 - 150, h / 2 - 62, 0, () => { c.scale(.8, .8); mark(0, 0); });
       });
@@ -329,38 +337,42 @@ export const ART = {
     behind: taken => {
       where(taken, [[58, H - 58, 46, (x, y) => compass(x, y, 40)], [W - 40, 60, 34, (x, y) => pin(x, y + 20)], [W - 40, H - 40, 34, (x, y) => pin(x, y + 20, '#24506e')]]);
     },
-    title: t => {
-      const m = fitText(t, 78, { width: W - 130, gap: 6 }), w = m.width + 76, h = m.h + 30, tall = H > 600, y = tall ? H * .58 : H * .62;
+    title: (t, sub) => {
+      const m = fitText(t, roomy(t) ? 78 : 60, { width: W - 130, gap: 6 }), s = small(sub, W - 130), w = m.width + 76, h = m.h + 30, tall = H > 600, y = (tall ? H * .58 : H * .62) - (s ? 16 : 0);
       compass(W / 2, tall ? H * .29 : H * .25, tall ? 92 : 74);
       shade(() => poly([[W / 2 - w / 2 - 6, y - h / 2], [W / 2 + w / 2 + 6, y - h / 2], [W / 2 + w / 2 - 16, y], [W / 2 + w / 2 + 6, y + h / 2], [W / 2 - w / 2 - 6, y + h / 2], [W / 2 - w / 2 + 16, y]], '#7b4b2a'), 10, 6); put(m, W / 2, y, '#fff6e0');
       route([80, H - 50, W * .35, H - 150, W * .6, H, W - 90, H - 90], '#d2453d'); pin(80, H - 50); pin(W - 90, H - 90, '#24506e');
+      if (s) { const Y = y + h / 2 + 36; box(W / 2 - s.width / 2 - 20, Y - 24, s.width + 40, 48, 'rgba(233,226,200,.9)', 14); put(s, W / 2, Y, '#5b3216'); }
     },
     end: t => { compass(W / 2, H * .27, 78); const m = fitText(t, 74, { width: W - 90, gap: 4 }), w = m.width + 50, h = m.h + 10; box((W - w) / 2, H * .6 - h / 2, w, h, 'rgba(233,226,200,.86)', 16); put(m, W / 2, H * .6, '#5b3216'); } },
   'travel-3': { back: dawn, card: wide, pad: [0, 8, 8], tilt: 0, edge: [38, 38], caption: dusk,
-    title: t => { if (H > W) birds(W * .2, H * .16); const m = headline(t, '山水之间', H * .43, '#fff', '#fff', 90, 10, W - 60); poly([[W / 2 - 80, H * .43 + m.h / 2 - 22], [W / 2 + 80, H * .43 + m.h / 2 - 22]], '#fff', 3); },
+    title: (t, sub) => { if (H > W) birds(W * .2, H * .16); const m = headline(t, sub, H * .43, '#fff', '#fff', 90, 10, W - 60); poly([[W / 2 - 80, m.line - 2], [W / 2 + 80, m.line - 2]], '#fff', 3); },
     end: t => { if (H > W) birds(W * .2, H * .13); headline(t, '', H * .42, '#fff', '', 80, 10); } },
 
   'festival-1': { back: red, card: gold, pad: [26, 26, 26], tilt: 0, edge: [26, 26], caption: banner('#a80f16'), behind: taken => lamps(taken),
-    title: t => {
+    title: (t, sub) => {
       const [a, b] = /新年|春|过年/.test(t) ? '新春' : '团圆', y = H > W ? H * .56 : H * .62, top = H > 600 ? 130 : 96;
       lantern(88, top, .95, a); lantern(W - 88, top, .95, b); lantern(190, top - 44, .6); lantern(W - 190, top - 44, .6);
-      const m = headline(t, '阖家团圆  万事如意', y, '#ffe08a', '#ffe9b8', 96, 6, W - 60); poly([[W / 2 - 180, y + m.h / 2 - 20], [W / 2 + 180, y + m.h / 2 - 20]], G, 3);
+      const m = headline(t, sub, y, '#ffe08a', '#ffe9b8', 96, 6, W - 60); poly([[W / 2 - 180, m.line], [W / 2 + 180, m.line]], G, 3);
       if (H > W) { cloud(100, H - 70, 1.1); cloud(W - 100, H - 70, 1.1, G, -1); }
     },
     end: t => { const top = H > 600 ? H * .26 : H * .27; lantern(W / 2 - 140, top, 1.1, '团'); lantern(W / 2 + 140, top, 1.1, '圆'); headline(t, '', H * .65, '#ffe08a', '', 90, 8); if (H > W) cloud(W / 2, H - 70, 1.2); } },
   'festival-2': { back: cream, card: cut, pad: [21, 21, 21], tilt: 0, edge: [40, 34], caption: banner('#c8161d'),
     behind: taken => where(taken, [[52, H * .47, 40, (x, y) => fu(x, y, 40)], [W - 52, H * .53, 40, (x, y) => fu(x, y, 40)]]),
-    title: t => { const r = H > 600 ? 100 : 78; fu(W / 2, H * (H > 600 ? .32 : .27), r); headline(t, '岁岁平安', H * (H > 600 ? .64 : .69), '#c8161d', '#a3432a', 92, 6, W - 70); },
+    title: (t, sub) => { const r = H > 600 ? 100 : 78; fu(W / 2, H * (H > 600 ? .32 : .27), r); headline(t, sub, H * (H > 600 ? .64 : .69), '#c8161d', '#a3432a', 92, 6, W - 70); },
     end: t => { fu(W / 2, H * (H > 600 ? .32 : .27), H > 600 ? 92 : 78, Math.PI); headline(t, '', H * (H > 600 ? .62 : .69), '#c8161d', '', 96, 8); } },
   'festival-3': { back: night, card: bare, pad: [8, 8, 8], tilt: 0, edge: [62, 58], caption: written('#8f1318'),
     behind: taken => {
       const l = Math.min(...taken.map(t => t.x - t.w / 2)) - 14, r = Math.max(...taken.map(t => t.x + t.w / 2)) + 14, a = Math.min(...taken.map(t => t.y - t.h / 2)) - 18, b = Math.max(...taken.map(t => t.y + t.h / 2)) + 18;
       scroll(l, a, r - l, b - a);
     },
-    title: t => {
-      const all = [...t], tall = H > W && all.length <= 5 && !/[A-Za-z0-9 ]/.test(t);
-      if (tall) { const s = Math.min(80, (H - 300) / all.length / 1.16), h = all.length * s * 1.16 + 60; scroll(W / 2 - 150, H / 2 - h / 2 + 20, 300, h); all.forEach((k, i) => text(k, W / 2, H / 2 + 20 + (i - (all.length - 1) / 2) * s * 1.16, s, '#b3141c', 800)); return; }
-      const m = fitText(t, 84, { width: W - 200, gap: 4, lines: 3 }), w = Math.max(m.width + 90, 320), h = m.h + 90; scroll((W - w) / 2, (H - h) / 2, w, h); put(m, W / 2, H / 2, '#b3141c');
+    title: (t, sub) => {
+      const s = small(sub, W - 200), more = s ? 50 : 0, all = [...t], tall = H > W && all.length <= 5 && !/[A-Za-z0-9 ]/.test(t);
+      if (tall) { const size = Math.min(80, (H - 300 - more) / all.length / 1.16), h = all.length * size * 1.16 + 60 + more, w = Math.max(300, (s?.width || 0) + 70), y = H / 2 + 20;
+        scroll((W - w) / 2, y - h / 2, w, h); all.forEach((k, i) => text(k, W / 2, y - more / 2 + (i - (all.length - 1) / 2) * size * 1.16, size, '#b3141c', 800));
+        if (s) put(s, W / 2, y + h / 2 - 48, '#8a4a20'); return;
+      }
+      const m = fitText(t, 84, { width: W - 200, gap: 4, lines: 3 }), w = Math.max(m.width + 90, (s?.width || 0) + 90, 320), h = m.h + 90 + more; scroll((W - w) / 2, (H - h) / 2, w, h); put(m, W / 2, (H - more) / 2, '#b3141c'); if (s) put(s, W / 2, (H + h) / 2 - 56, '#8a4a20');
     },
     end: t => { burst(W / 2, H * .3, Math.min(120, H * .2), '#ffd977', 30); headline(t, '', H * .66, '#ffe08a', '', 90, 8); } },
 };

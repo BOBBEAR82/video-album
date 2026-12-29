@@ -54,6 +54,7 @@
     <button id="toTheme" class="second"></button>
     <button id="toMusic" class="second"></button>
     <button id="toTitle" class="second"></button>
+    <button id="toSub" class="second"></button>
     <button id="toEnding" class="second"></button>
     <button id="toLength" class="second"></button>
     <button id="toShape" class="second"></button>
@@ -105,6 +106,16 @@
   <input id="titleInput" class="text" type="text" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="点这里写">
   <p class="message" role="alert" hidden></p>
   <button id="titleUse">用这个标题</button>
+</main>
+
+<main id="sub" class="screen" hidden>
+  <header><button class="back">返回</button><h1>选小字</h1></header>
+  <p class="hint">标题下面的一行小字。</p>
+  <div id="subs" class="list"></div>
+  <label for="subInput" class="big">自己写</label>
+  <input id="subInput" class="text" type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="点这里写">
+  <p class="message" role="alert" hidden></p>
+  <button id="subUse">用这行小字</button>
 </main>
 
 <main id="ending" class="screen" hidden>

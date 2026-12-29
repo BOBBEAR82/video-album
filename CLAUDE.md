@@ -50,6 +50,7 @@ A personal iPhone web app that turns photos and video clips into a video album w
 
 ### Text
 - Optional album title at the start. Offer ready-made titles as large buttons so she can tap instead of type, e.g. 新年快乐, 全家福, 生日快乐, 美好旅行, 老友相聚. Typing her own is always possible.
+- Optional small line under the title. Each look may bring its own; she can pick another, type one, or have none.
 - Optional closing words at the end, chosen the same way as the title. None by default.
 - Optional caption on each photo or clip.
 - Must render Chinese correctly and stay readable over any image.

@@ -17,11 +17,11 @@ const breathe = () => new Promise(resolve => setTimeout(resolve));
 // ---------- Timeline ----------
 
 const TITLE_SECONDS = 3.4, END_SECONDS = 3.2, CREDIT_SECONDS = 3;
-// An album is { items, look, photoSeconds, title, ending, captions }.
-export function buildTimeline({ items, look, photoSeconds, title, ending, captions = {} }) {
+// An album is { items, look, photoSeconds, title, sub, ending, captions }. sub is the small line under the title.
+export function buildTimeline({ items, look, photoSeconds, title, sub = '', ending, captions = {} }) {
   // Every photo and clip gets a page of its own.
   const parts = items.map(item => ({ kind: item.kind, items: [item], item, caption: captions[item.id] || '', seconds: item.kind === 'clip' ? item.seconds : photoSeconds }));
-  if (title) parts.unshift({ kind: 'title', items: items.slice(0, 1), title, seconds: TITLE_SECONDS });
+  if (title) parts.unshift({ kind: 'title', items: items.slice(0, 1), title, sub, seconds: TITLE_SECONDS });
   // Without closing words, the album simply stops at the last photo or clip.
   if (ending) parts.push({ kind: 'end', items: items.slice(0, 1), ending, seconds: END_SECONDS });
   let start = 0, fadeIn = 0;
@@ -77,7 +77,7 @@ class CardPage extends Page {
       for (const item of entry.items) if (item.blob || item.thumb) thumbs.push(await createImageBitmap(item.blob || item.thumb));
       this.base(entry.kind === 'title' && art.cover ? 'cover' : 'back');
       this.words = this.canvas(this.W, this.H);
-      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else art.end(entry.ending, thumbs); });
+      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, entry.sub, thumbs); else art.end(entry.ending, thumbs); });
     } finally { thumbs.forEach(t => t.close()); }
   }
   draw(ctx, time) {

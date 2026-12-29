@@ -316,6 +316,14 @@ async function main() {
   } else if (part === 'safest') {
     await until(() => $('albums').children.length, 5); $('albums').querySelector('.open').click(); await until(() => screen() === 'album'); $('edit').click(); await wait(100);
     await check($('chosen').children.length === +sessionStorage.items && !message(), 'and still there after closing', `${sessionStorage.items} ${message()}`);
+    // the video's size: 1080p, or smaller when everything in the album is smaller
+    const { videoSize } = await import('./js/themes.js'), size = (shape, ...sides) => videoSize(shape, sides.map(([width, height]) => ({ width, height }))).join('x');
+    const sizes = [size('4:3', [2048, 1536]), size('16:9', [640, 480], [1920, 1080]), size('4:3', [1200, 900]), size('9:16', [320, 240])].join();
+    await check(sizes === '1440x1080,1920x1080,1200x900,720x1280', 'video sizes', sizes);
+    while (screen() !== 'home') { document.querySelector('.screen:not([hidden]) .back').click(); await wait(300); }
+    await pick('new', [await photo(20, 640, 480), await photo(21, 640, 480)]); await until(() => screen() === 'album'); $('make').click(); await until(() => screen() === 'done', 60);
+    const little = document.querySelector('#player video'); await until(() => little?.readyState >= 1, 5);
+    await check(little?.videoWidth === 960 && little.videoHeight === 720, 'small photos make a smaller video', `${little?.videoWidth}x${little?.videoHeight} ${message()}`);
     await send('end');
   }
 }

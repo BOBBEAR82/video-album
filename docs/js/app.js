@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, ENDINGS, LENGTHS, MUSIC, MUSIC_GROUPS, SHAPES, SUBS, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
+import { DEFAULT_THEME, ENDINGS, LENGTHS, MUSIC, MUSIC_GROUPS, SHAPES, SUBS, THEMES, TITLES, bestShape, photoSeconds, videoSize } from './themes.js';
 import { importFile, keyOf, makeCanvas } from './media.js';
 import { EFFECTS, Effect } from './effects.js';
 import { Preview, buildTimeline, inspect, loadMusic, makeVideo } from './movie.js';
@@ -77,7 +77,7 @@ const trimmed = (a, item) => { const t = a.trims[item.id]; return t ? { ...item,
 const subOf = a => a.sub ?? lookOf(a).sub ?? '';
 const plan = a => ({ items: a.items.map(i => trimmed(a, i)), look: { ...lookOf(a), track: trackOf(a), effect: a.effect }, photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, sub: subOf(a), ending: a.ending, captions: a.captions });
 // Two albums with the same stamp make exactly the same video. Raise DRAWING when the drawing changes, so an old video is not offered.
-const DRAWING = 3;
+const DRAWING = 4;
 const stampOf = a => JSON.stringify([DRAWING, a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.ending, a.items.map(i => [i.id, a.captions[i.id] || '', ...[i.edit || a.trims[i.id]].filter(Boolean)]), ...(a.music && a.music !== lookOf(a).music ? [a.music] : []), ...(a.effect ? [`effect ${a.effect}`] : []), ...(a.title && a.sub !== null ? [`sub ${a.sub}`] : [])]);
 let removed = null;    // the last item taken out, for undo
 let saving = Promise.resolve(), saveFailed = false;
@@ -577,7 +577,7 @@ $('make').onclick = async () => {
   if (job) return;
   stopPreview();
   const mine = job = { abort: new AbortController(), leftApp: false, last: Date.now() }, target = album;
-  const [w, h] = SHAPES[shapeOf(target)].size, stamp = stampOf(target), canvas = $('work'), started = performance.now();
+  const [w, h] = videoSize(shapeOf(target), target.items), stamp = stampOf(target), canvas = $('work'), started = performance.now();
   canvas.width = w; canvas.height = h;
   let poster = '', watch = 0;
   const progress = value => {

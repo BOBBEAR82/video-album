@@ -79,11 +79,18 @@ export const LENGTHS = { short: { label: '短', times: .75 }, medium: { label: '
 // Length only changes how long each photo shows, and always stays comfortable to watch.
 export const photoSeconds = (look, length) => Math.min(6, Math.max(2.4, look.photo * LENGTHS[length].times));
 
-// Short side is always 1080.
+// The largest size: 1080p.
 export const SHAPES = {
   '3:4': { label: '竖的', size: [1080, 1440] }, '4:3': { label: '横的', size: [1440, 1080] },
   '9:16': { label: '竖的，更长', size: [1080, 1920] }, '16:9': { label: '横的，更宽', size: [1920, 1080] },
 };
+// Smaller when even her largest photo or clip is smaller than that: enlarging adds nothing but file size.
+// Never under 720, so words stay sharp.
+export function videoSize(shape, items) {
+  const [w, h] = SHAPES[shape].size, largest = Math.max(...items.map(i => Math.max(i.width / w, i.height / h)));
+  const s = Math.min(1, Math.max(720 / 1080, largest));
+  return [w, h].map(side => Math.round(side * s / 2) * 2);
+}
 // Upright or sideways, whichever most of her photos and clips are.
 export function bestShape(items) {
   const sideways = items.filter(i => i.width > i.height).length;

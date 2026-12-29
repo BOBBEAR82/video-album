@@ -42,7 +42,8 @@ A personal iPhone web app that turns photos and video clips into a video album w
 - Aspect ratios: 16:9, 4:3, 3:4, 9:16. Show them as shapes, not just numbers.
 - By default, pick the ratio that best matches her photos. She can change it.
 - Low-resolution and scanned photos get gentler zooming, so they do not look blurry.
-- Test WeChat's length and size limits on her phone before setting the default quality.
+- Video size: 1080p by default. If every photo and clip in the album is smaller, the video is as small as the largest of them, but not under 720p, so words stay sharp (my decision).
+- Test WeChat's length and size limits on her phone before settling the quality.
 - Never cut off photos: show each one whole, inside the look's frame. Only exception: the closest moment of the zoom (see below).
 - Photo duration depends on theme: about 3 seconds for lively, 4 seconds for calm.
 - Length choice: 短 / 中 / 长 (short, medium, long), with medium as the default. It changes how long each photo shows, within a comfortable range. It never drops photos or cuts clips without asking.

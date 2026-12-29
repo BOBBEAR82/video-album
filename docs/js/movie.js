@@ -11,7 +11,8 @@ import { freeCanvas, makeCanvas } from './media.js';
 
 const FPS = 30, RATE = 48000, CHUNK = 5;
 const MUSIC = 0.8, MUSIC_UNDER_CLIP = 0.22, DUCK = 0.6, END_FADE = 2.5;
-const VIDEO_BITRATE = 8_000_000, AUDIO_BITRATE = 160_000;
+// Compared on detailed photos and a shaky clip: 5 million looks the same as 8 and is a third smaller; 3 is blurry.
+const AUDIO_BITRATE = 160_000, videoBitrate = (width, height) => Math.round(5_000_000 * (width * height / (1440 * 1080)) ** .75);
 const breathe = () => new Promise(resolve => setTimeout(resolve));
 
 // ---------- Timeline ----------
@@ -470,7 +471,7 @@ export async function makeVideo(album, canvas, onProgress, signal) {
   const painter = new Painter(canvas, timeline, look);
   const mixer = new Mixer(timeline, total, await loadMusic(look.track));
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
-  const video = new CanvasSource(canvas, { codec: 'avc', bitrate: VIDEO_BITRATE, keyFrameInterval: 2 });
+  const video = new CanvasSource(canvas, { codec: 'avc', bitrate: videoBitrate(canvas.width, canvas.height), keyFrameInterval: 2 });
   const audio = new AudioBufferSource({ codec: 'aac', bitrate: AUDIO_BITRATE });
   output.addVideoTrack(video, { frameRate: FPS });
   output.addAudioTrack(audio);

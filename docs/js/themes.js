@@ -77,6 +77,7 @@ export const MOVES = {
 };
 export const DEFAULT_THEME = 'family';
 export const TITLES = ['新年快乐', '全家福', '生日快乐', '美好旅行', '老友相聚'];
+export const ENDINGS = ['家和万事兴', '平安喜乐', '团团圆圆', '下次再聚', '来年再聚', '一路有你'];
 
 export const LENGTHS = { short: { label: '短', times: .75 }, medium: { label: '中', times: 1 }, long: { label: '长', times: 1.4 } };
 // Length only changes how long each photo shows, and always stays comfortable to watch.

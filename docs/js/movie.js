@@ -16,13 +16,14 @@ const breathe = () => new Promise(resolve => setTimeout(resolve));
 
 // ---------- Timeline ----------
 
-const TITLE_SECONDS = 3.4, END_SECONDS = 3.2;
-// An album is { items, look, photoSeconds, title, captions }.
-export function buildTimeline({ items, look, photoSeconds, title, captions = {} }) {
+const TITLE_SECONDS = 3.4, END_SECONDS = 3.2, CREDIT_SECONDS = 3;
+// An album is { items, look, photoSeconds, title, ending, captions }.
+export function buildTimeline({ items, look, photoSeconds, title, ending, captions = {} }) {
   // Every photo and clip gets a page of its own.
   const parts = items.map(item => ({ kind: item.kind, items: [item], item, caption: captions[item.id] || '', seconds: item.kind === 'clip' ? item.seconds : photoSeconds }));
   if (title) parts.unshift({ kind: 'title', items: items.slice(0, 1), title, seconds: TITLE_SECONDS });
-  parts.push({ kind: 'end', items: items.slice(0, 1), seconds: END_SECONDS });
+  // Without closing words, the album simply stops at the last photo or clip.
+  if (ending) parts.push({ kind: 'end', items: items.slice(0, 1), ending, seconds: END_SECONDS });
   let start = 0, fadeIn = 0;
   const timeline = parts.map((part, index) => {
     const next = parts[index + 1];
@@ -75,7 +76,7 @@ class CardPage extends Page {
       for (const item of entry.items) if (item.blob || item.thumb) thumbs.push(await createImageBitmap(item.blob || item.thumb));
       this.base(entry.kind === 'title' && art.cover ? 'cover' : 'back');
       this.words = this.canvas(this.W, this.H);
-      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else { art.end(thumbs); musicCredit(TRACKS[this.look.track]); } });
+      this.with(this.words.getContext('2d'), () => { if (entry.kind === 'title') art.title(entry.title, thumbs); else art.end(entry.ending, thumbs); });
     } finally { thumbs.forEach(t => t.close()); }
   }
   draw(ctx, time) {
@@ -252,9 +253,21 @@ export class Painter {
       }
     }
     this.effect?.draw(this.ctx, time);
+    this.drawCredit(time - last.end + CREDIT_SECONDS, !!last.caption);
     // Get the next page ready early, so the preview does not stop for it.
     const next = this.timeline[visible.at(-1).index + 1];
     if (next && next.start - time < 1.2) this.page(next);
+  }
+  // Who made the music, for the last few seconds. Its licence asks for this.
+  drawCredit(time, top) {
+    if (time < 0) return;
+    const { width, height } = this.canvas;
+    if (!this.credit) {
+      this.credit = makeCanvas(width, height);
+      const ctx = this.credit.getContext('2d'), { U } = use(ctx, width, height);
+      ctx.scale(U, U); musicCredit(TRACKS[this.look.track], top);
+    }
+    this.ctx.save(); this.ctx.globalAlpha = Math.min(1, time / .5); this.ctx.drawImage(this.credit, 0, 0); this.ctx.restore();
   }
   // Waits for pages that are being got ready, so playing starts smoothly.
   async settle() {
@@ -265,7 +278,7 @@ export class Painter {
     for (const { page, ready } of this.pages.values()) { try { await ready.catch(() => {}); await page.close(); } catch { /* already closed */ } }
     this.pages.clear();
     this.backgrounds.forEach(freeCanvas); this.backgrounds.clear();
-    freeCanvas(this.spare); this.effect?.close();
+    freeCanvas(this.spare); freeCanvas(this.credit); this.effect?.close();
   }
 }
 

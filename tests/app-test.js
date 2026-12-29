@@ -108,8 +108,8 @@ async function main() {
     await check(screen() === 'done', 'video made', `${((performance.now() - t) / 1000).toFixed(1)}s ${message()}`);
     const video = document.querySelector('#player video');
     await until(() => video.readyState >= 1, 5);
-    // three photos of 4 + clip 5 + ending 3.2, minus 4 changes of 1: every photo has its own page
-    await check(Math.abs(video.duration - 16.2) < 0.2, 'finished video length', video.duration);
+    // three photos of 4 + clip 5, minus 3 changes of 1: every photo has its own page, and no closing screen
+    await check(Math.abs(video.duration - 14) < 0.2, 'finished video length', video.duration);
     const s = await sync(await (await fetch(video.src)).blob());
     // The clip plays from 3 to 8 seconds. Outside it, white numbers on the photos look like flashes.
     s.flashes = s.flashes.filter(t => t >= 3 && t < 8);
@@ -131,6 +131,10 @@ async function main() {
     await tap('titleUse'); await check(screen() === 'title' && message(), 'empty title explained', message());
     await option('titles', '全家福'); await check(screen() === 'album' && $('toTitle').textContent.includes('全家福') && $('finished').hidden, 'title chosen');
     await tap('toTitle'); $('titleInput').value = '苏姨七十五岁生日'; await tap('titleUse'); await check($('toTitle').textContent.includes('苏姨七十五岁生日'), 'own title');
+    await check($('toEnding').textContent.includes('没有'), 'no closing words by default');
+    await tap('toEnding'); await option('endings', '下次再聚'); await check(screen() === 'album' && $('toEnding').textContent.includes('下次再聚'), 'closing words chosen');
+    await tap('toEnding'); await option('endings', '不要结尾'); await check($('toEnding').textContent.includes('没有'), 'closing words taken off');
+    await tap('toEnding'); $('endingInput').value = '爱你们'; document.querySelector('#ending .back').click(); await wait(60); await check($('toEnding').textContent.includes('爱你们') && $('toTitle').textContent.includes('苏姨七十五岁生日'), 'own closing words kept');
     await tap('edit'); await change(1); await press('写文字'); await until(() => screen() === 'caption');
     await check(screen() === 'caption', 'caption screen');
     $('captionInput').value = '大家一起包饺子'; await tap('captionUse');
@@ -250,7 +254,7 @@ async function main() {
     await check($('albums').textContent.includes('3 张照片，1 段视频'), 'album kept after closing', $('albums').textContent);
     $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
     await check(screen() === 'album' && !$('finished').hidden, 'finished video kept');
-    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长') && $('toMusic').textContent.includes('二胡之舞') && $('toEffect').textContent.includes('烟花') && $('toMove').textContent.includes('每次'), 'choices kept after closing');
+    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长') && $('toMusic').textContent.includes('二胡之舞') && $('toEnding').textContent.includes('爱你们') && $('toEffect').textContent.includes('烟花') && $('toMove').textContent.includes('每次'), 'choices kept after closing');
     $('finished').click(); await until(() => document.querySelector('#player video')?.readyState >= 1, 5);
     await check(document.querySelector('#player video').readyState >= 1, 'kept video loads');
     document.querySelector('#done .back').click(); await wait(100); $('edit').click(); await wait(100);

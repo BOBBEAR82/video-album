@@ -50,6 +50,7 @@ A personal iPhone web app that turns photos and video clips into a video album w
 
 ### Text
 - Optional album title at the start. Offer ready-made titles as large buttons so she can tap instead of type, e.g. 新年快乐, 全家福, 生日快乐, 美好旅行, 老友相聚. Typing her own is always possible.
+- Optional closing words at the end, chosen the same way as the title. None by default.
 - Optional caption on each photo or clip.
 - Must render Chinese correctly and stay readable over any image.
 
@@ -100,7 +101,7 @@ Approved designs (drawn by code in `docs/js/art.js`), three looks per theme:
 - 旅行: postcards, map journal, mountains at dawn.
 - 节日团圆: red lanterns, 福 paper-cut, fireworks and scroll.
 
-Every photo and clip gets a page of its own, never two on one screen (my decision). Every album ends with a short closing screen, without 谢谢观看.
+Every photo and clip gets a page of its own, never two on one screen (my decision). An album ends at its last photo or clip. A closing screen appears only if she picks or types closing words (结尾), and none is the default (my decision). The music credit shows small for the last 3 seconds.
 
 ## Design for her
 

@@ -54,6 +54,7 @@
     <button id="toTheme" class="second"></button>
     <button id="toMusic" class="second"></button>
     <button id="toTitle" class="second"></button>
+    <button id="toEnding" class="second"></button>
     <button id="toLength" class="second"></button>
     <button id="toShape" class="second"></button>
     <button id="toEffect" class="second"></button>
@@ -105,6 +106,16 @@
   <input id="titleInput" class="text" type="text" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="点这里写">
   <p class="message" role="alert" hidden></p>
   <button id="titleUse">用这个标题</button>
+</main>
+
+<main id="ending" class="screen" hidden>
+  <header><button class="back">返回</button><h1>选结尾</h1></header>
+  <p class="hint">放完照片以后，最后出现的几个字。</p>
+  <div id="endings" class="list"></div>
+  <label for="endingInput" class="big">自己写</label>
+  <input id="endingInput" class="text" type="text" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="点这里写">
+  <p class="message" role="alert" hidden></p>
+  <button id="endingUse">用这个结尾</button>
 </main>
 
 <main id="length" class="screen" hidden>

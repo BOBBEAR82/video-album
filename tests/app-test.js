@@ -155,18 +155,14 @@ async function main() {
     await tap('nextLook'); await check(!$('toMusic').textContent.includes('流行琵琶'), 'a new style brings its own music', $('toMusic').textContent);
     await tap('lastLook'); await check($('toMusic').textContent.includes('流行琵琶'), 'going back brings her music back');
     await tap('toMusic'); await hear(''); await tap('musicDone'); await check($('toMusic').textContent.includes('明亮欢快'), 'back to the music of the style');
-    // effects and ways of changing pages
+    // effects
     const bad = [], tiles = box => [...$(box).querySelectorAll('button')], ink = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 40) n += d[i] + d[i + 1] * 3 + d[i + 2] * 7; return n; };
     await tap('toEffect'); await check(tiles('effects').length === 9 && tiles('effects')[0].getAttribute('aria-pressed') === 'true', 'eight effects, none chosen');
-    let first = tiles('effects').slice(1).map(b => ink(b.querySelector('canvas'))); await wait(900);
+    const first = tiles('effects').slice(1).map(b => ink(b.querySelector('canvas'))); await wait(900);
     await check(tiles('effects').slice(1).every((b, i) => ink(b.querySelector('canvas')) !== first[i]), 'effect samples move');
     for (let i = 1; i < 9; i++) { if (i > 1) await tap('toEffect'); const name = tiles('effects')[i].textContent; tiles('effects')[i].click(); await wait(450); if (message() || screen() !== 'album' || !$('toEffect').textContent.includes(name)) bad.push(name + message()); }
     await check(!bad.length, 'every effect plays', bad.join());
-    await tap('toMove'); await check(tiles('moves').length === 12, 'eleven ways to change pages'); await wait(1100); first = tiles('moves').slice(2).map(b => ink(b.querySelector('canvas'))); await wait(400);
-    await check(tiles('moves').slice(2).every((b, i) => ink(b.querySelector('canvas')) !== first[i]), 'page change samples move');
-    await option('moves', '每次都不一样'); await check($('toMove').textContent.includes('每次都不一样') && $('toEffect').textContent.includes('星光'), 'both shown on the album');
-    await tap('nextLook'); await check($('toMove').textContent.includes('跟着风格') && $('toEffect').textContent.includes('星光'), 'a new style keeps the effect, not the page change');
-    await tap('lastLook'); await check($('toMove').textContent.includes('每次都不一样'), 'going back brings the page change back');
+    await tap('nextLook'); await check($('toEffect').textContent.includes('星光'), 'a new style keeps the effect'); await tap('lastLook');
     await tap('toEffect'); await option('effects', '不要特效'); await check($('toEffect').textContent.includes('没有'), 'effect taken off');
     // every theme and look draws without problems
     const music = new Set(), broken = [];
@@ -189,7 +185,7 @@ async function main() {
     await check(sizes.join() === '540x720,720x540,540x960,960x540', 'four shapes', sizes.join());
     await tap('toShape'); $('shapes').children[2].click(); await wait(60);
     await tap('toMusic'); await hear('dances-with-erhu'); await tap('musicDone');
-    await tap('toEffect'); await option('effects', '烟花'); await tap('toMove'); await option('moves', '每次都不一样');
+    await tap('toEffect'); await option('effects', '烟花');
     $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
     const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
     // title 3.4 + photo 4.48 + clip 5 + two photos of 4.48 + ending 3.2, minus 5 changes of 0.8
@@ -254,7 +250,7 @@ async function main() {
     await check($('albums').textContent.includes('3 张照片，1 段视频'), 'album kept after closing', $('albums').textContent);
     $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
     await check(screen() === 'album' && !$('finished').hidden, 'finished video kept');
-    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长') && $('toMusic').textContent.includes('二胡之舞') && $('toEnding').textContent.includes('爱你们') && $('toEffect').textContent.includes('烟花') && $('toMove').textContent.includes('每次'), 'choices kept after closing');
+    await check($('toTheme').textContent.includes('节日团圆') && $('toTitle').textContent.includes('苏姨七十五岁生日') && $('toLength').textContent.includes('长') && $('toShape').textContent.includes('更长') && $('toMusic').textContent.includes('二胡之舞') && $('toEnding').textContent.includes('爱你们') && $('toEffect').textContent.includes('烟花'), 'choices kept after closing');
     $('finished').click(); await until(() => document.querySelector('#player video')?.readyState >= 1, 5);
     await check(document.querySelector('#player video').readyState >= 1, 'kept video loads');
     document.querySelector('#done .back').click(); await wait(100); $('edit').click(); await wait(100);

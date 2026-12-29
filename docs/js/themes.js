@@ -1,28 +1,27 @@
 // One tap on a theme sets pacing, transitions, design and music together.
 // Each theme has three looks. 换个风格 moves to the next look within the same theme.
 //   music: its own tune, and the name of the design in art.js
-//   photo: seconds per photo     fade: seconds per transition     zoom: slow push in or out
-//   move: one of MOVES, or through a plain colour
+//   photo: seconds per photo     fade: seconds per transition     through: the colour for a fade, if not cream
 export const THEMES = {
   family: { label: '家庭聚会', looks: [
-    { music: 'family-1', photo: 4, fade: 1, move: 'turn', zoom: .02 },       // old photo album
-    { music: 'family-2', photo: 4.2, fade: 1.2, move: 'slide', zoom: .03 },  // photo wall
-    { music: 'family-3', photo: 4, fade: 1, move: 'wipe', zoom: .02 },       // flowers
+    { music: 'family-1', photo: 4, fade: 1 },       // old photo album
+    { music: 'family-2', photo: 4.2, fade: 1.2 },  // photo wall
+    { music: 'family-3', photo: 4, fade: 1 },       // flowers
   ] },
   friends: { label: '朋友相聚', looks: [
-    { music: 'friends-1', photo: 3, fade: .5, move: 'rise', zoom: .03 },     // instant photos
-    { music: 'friends-2', photo: 2.8, fade: .5, move: 'circle', zoom: .03 }, // colour collage
-    { music: 'friends-3', photo: 3.2, fade: .6, move: 'slide', zoom: .02 },  // retro film
+    { music: 'friends-1', photo: 3, fade: .5 },     // instant photos
+    { music: 'friends-2', photo: 2.8, fade: .5 }, // colour collage
+    { music: 'friends-3', photo: 3.2, fade: .6 },  // retro film
   ] },
   travel: { label: '旅行', looks: [
-    { music: 'travel-1', photo: 3.8, fade: 1, move: 'slide', zoom: .03 },    // postcards
-    { music: 'travel-2', photo: 3.6, fade: .9, move: 'wipe', zoom: .03 },    // map journal
-    { music: 'travel-3', photo: 4.4, fade: 1.3, through: '#1f4e6b', zoom: .04 }, // mountains at dawn
+    { music: 'travel-1', photo: 3.8, fade: 1 },    // postcards
+    { music: 'travel-2', photo: 3.6, fade: .9 },    // map journal
+    { music: 'travel-3', photo: 4.4, fade: 1.3, through: '#1f4e6b' }, // mountains at dawn
   ] },
   festival: { label: '节日团圆', looks: [
-    { music: 'festival-1', photo: 3.2, fade: .8, move: 'doors', zoom: .02 }, // red lanterns
-    { music: 'festival-2', photo: 3.4, fade: .8, move: 'circle', zoom: .02 }, // paper-cut
-    { music: 'festival-3', photo: 3.2, fade: .9, through: '#2a0a2e', zoom: .02 }, // fireworks and scroll
+    { music: 'festival-1', photo: 3.2, fade: .8 }, // red lanterns
+    { music: 'festival-2', photo: 3.4, fade: .8 }, // paper-cut
+    { music: 'festival-3', photo: 3.2, fade: .9, through: '#2a0a2e' }, // fireworks and scroll
   ] },
 };
 // Every track she can choose, in groups. name is ours, for her. The licences ask us to name the
@@ -70,11 +69,6 @@ export const MUSIC_GROUPS = [
   } },
 ];
 export const MUSIC = Object.assign({}, ...MUSIC_GROUPS.map(g => g.tracks));
-// Ways to change from one page to the next. The drawing is in movie.js.
-export const MOVES = {
-  mix: '每次都不一样', turn: '翻页', slide: '左右滑', rise: '上下滑', fade: '淡入淡出', wipe: '慢慢擦开',
-  circle: '圆形打开', heart: '爱心打开', doors: '开门', blinds: '百叶窗', zoom: '放大出现',
-};
 export const DEFAULT_THEME = 'family';
 export const TITLES = ['新年快乐', '全家福', '生日快乐', '美好旅行', '老友相聚'];
 export const ENDINGS = ['家和万事兴', '平安喜乐', '团团圆圆', '下次再聚', '来年再聚', '一路有你'];

@@ -2,9 +2,11 @@
 // Everything is drawn by code, so it needs no image files and works offline.
 // Sizes are for a picture whose short side is 540; use() scales them to the real one.
 let c, W = 540, H = 720, U = 1;
-export function use(ctx, width, height) {
-  c = ctx; U = Math.min(width, height) / 540; W = width / U; H = height / U;
-  return { W, H, U };
+// sharp: the canvas is painted this much bigger. Shadows need to know, because they do not scale by themselves.
+export function use(ctx, width, height, sharp = 1) {
+  const unit = Math.min(width, height) / 540;
+  c = ctx; U = unit * sharp; W = width / unit; H = height / unit;
+  return { W, H, U: unit };
 }
 
 const TAU = Math.PI * 2, FONT = '"PingFang SC", -apple-system, sans-serif', G = '#f3cc6a';
@@ -334,7 +336,7 @@ export const ART = {
       route([80, H - 50, W * .35, H - 150, W * .6, H, W - 90, H - 90], '#d2453d'); pin(80, H - 50); pin(W - 90, H - 90, '#24506e');
     },
     end: t => { compass(W / 2, H * .27, 78); const m = fitText(t, 74, { width: W - 90, gap: 4 }), w = m.width + 50, h = m.h + 10; box((W - w) / 2, H * .6 - h / 2, w, h, 'rgba(233,226,200,.86)', 16); put(m, W / 2, H * .6, '#5b3216'); } },
-  'travel-3': { back: dawn, card: wide, pad: [0, 8, 8], tilt: 0, edge: [0, 22], caption: dusk,
+  'travel-3': { back: dawn, card: wide, pad: [0, 8, 8], tilt: 0, edge: [38, 38], caption: dusk,
     title: t => { if (H > W) birds(W * .2, H * .16); const m = headline(t, '山水之间', H * .43, '#fff', '#fff', 90, 10, W - 60); poly([[W / 2 - 80, H * .43 + m.h / 2 - 22], [W / 2 + 80, H * .43 + m.h / 2 - 22]], '#fff', 3); },
     end: t => { if (H > W) birds(W * .2, H * .13); headline(t, '', H * .42, '#fff', '', 80, 10); } },
 

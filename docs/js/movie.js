@@ -6,7 +6,7 @@ import {
 } from '../vendor/mediabunny.min.mjs';
 import { ART, layout, musicCredit, use } from './art.js';
 import { Effect } from './effects.js';
-import { MOVES, MUSIC as TRACKS } from './themes.js';
+import { MUSIC as TRACKS } from './themes.js';
 import { freeCanvas, makeCanvas } from './media.js';
 
 const FPS = 30, RATE = 48000, CHUNK = 5;
@@ -52,15 +52,16 @@ class Page {
     this.canvases.push(canvas);
     return canvas;
   }
-  // The background with this page's own decorations and words on top.
-  base(name, draw) {
-    this.back = this.canvas(this.W, this.H);
+  // The background with this page's own decorations and words on top. sharp: how much bigger to
+  // paint it, so it is still sharp when the camera moves in.
+  base(name, draw, sharp = 1) {
+    this.back = this.canvas(this.W * sharp, this.H * sharp);
     const ctx = this.back.getContext('2d');
-    ctx.drawImage(this.background(name), 0, 0);
-    if (draw) this.with(ctx, draw);
+    ctx.drawImage(this.background(name), 0, 0, this.back.width, this.back.height);
+    if (draw) { ctx.scale(sharp, sharp); this.with(ctx, draw, sharp); }
   }
-  with(ctx, draw) {
-    const size = use(ctx, this.W, this.H);
+  with(ctx, draw, sharp = 1) {
+    const size = use(ctx, this.W, this.H, sharp);
     ctx.save(); ctx.scale(size.U, size.U);
     try { draw(size); } finally { ctx.restore(); }
   }
@@ -88,21 +89,27 @@ class CardPage extends Page {
   }
 }
 
-// One photo or clip, in this look's frame.
+// One photo or clip, in this look's frame. The camera moves between the whole page and
+// the photo alone, so large that its frame is outside the picture.
+const CLIP_ZOOM_SECONDS = 3, EXTRA_ZOOM = 1.15;
 class PhotoPage extends Page {
   async open() {
     const { entry, look, art } = this, { item } = entry, clip = entry.kind === 'clip';
-    let plan;
-    this.base('back', () => {
+    const probe = this.canvas(1, 1);
+    let plan, U;
+    this.with(probe.getContext('2d'), size => {
+      ({ U } = size);
       plan = layout(look.music, [item.width, item.height], entry.caption, clip ? 0 : entry.index % 2 ? 1 : -1);
-      art.behind?.(plan.taken, plan.rect);
-      plan.caption?.draw(plan.caption.y);
+      this.near = this.closeUp(plan, size);
     });
-    const { rect, note } = plan, image = clip ? null : await createImageBitmap(item.blob);
+    const { rect, note } = plan, sharp = this.near.zoom;
+    this.base('back', () => { art.behind?.(plan.taken, rect); plan.caption?.draw(plan.caption.y); }, sharp);
+    const image = clip ? null : await createImageBitmap(item.blob);
     try {
-      const U = Math.min(this.W, this.H) / 540, room = 78 + (note ? note.h + 30 : 0);   // space for the frame and its shadow
+      const room = 78 + (note ? note.h + 30 : 0);   // space for the frame and its shadow
       const width = (rect.w + room * 2) * U, height = (rect.h + room * 2) * U;
-      const canvas = this.canvas(width, height), ctx = canvas.getContext('2d');
+      const canvas = this.canvas(width * sharp, height * sharp), ctx = canvas.getContext('2d');
+      ctx.scale(sharp, sharp);
       this.with(ctx, () => {
         ctx.translate(width / U / 2, height / U / 2);
         ctx.imageSmoothingQuality = 'high';
@@ -111,29 +118,48 @@ class PhotoPage extends Page {
           if (clip) { ctx.save(); ctx.shadowColor = 'transparent'; ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = '#000'; ctx.fillRect(-rect.w / 2, -rect.h / 2, rect.w, rect.h); ctx.restore(); }
           else ctx.drawImage(image, -rect.w / 2, -rect.h / 2, rect.w, rect.h);
         }, entry.index, note);
-      });
+      }, sharp);
       this.card = { canvas, width, height, x: rect.x * U, y: rect.y * U, w: rect.w * U, h: rect.h * U, tilt: rect.tilt };
     } finally { image?.close(); }
     if (clip) await this.openClip();
   }
+  // Where the camera ends when it is closest: the photo, with its words, from edge to edge.
+  closeUp({ rect, caption, note }, { W, H, U }) {
+    const top = rect.y - rect.h / 2, bottom = caption ? caption.y + caption.h / 2 + 12 : rect.y + rect.h / 2 + (note ? 100 : 0);
+    const across = W / rect.w, down = H / (bottom - top), words = caption ? caption.w : note ? note.width : 0;
+    // A photo of another shape than the picture goes a little further, so less background shows.
+    // Its edges leave the picture for a moment, but never its words, nor heads when there are words below.
+    let zoom = words && down < across ? down : Math.min(Math.min(across, down) * EXTRA_ZOOM, Math.max(across, down));
+    if (words) zoom = Math.min(zoom, W / (words + 24));
+    // Small old scans are not enlarged so far that they look blurry.
+    const { item } = this.entry, most = 2.2 * (item.kind === 'photo' ? item.width : Infinity) / (rect.w * U);
+    zoom = Math.max(1.06, Math.min(zoom, most));
+    // The camera stays on the page.
+    const keep = (at, size) => Math.min(size - size / zoom / 2, Math.max(size / zoom / 2, at));
+    return { zoom, x: keep(rect.x, W) * U, y: keep((top + bottom) / 2, H) * U };
+  }
   async draw(ctx, time) {
-    const { W, H, entry, look, card } = this, clip = entry.kind === 'clip';
-    const x = ease(time / entry.seconds), push = clip ? 1 : 1 + look.zoom * (entry.index % 2 ? 1 - x : x);
+    const { W, H, entry, card, near } = this, clip = entry.kind === 'clip';
+    // Clips move in at the start and stay large. Photos take turns moving in and out all the time they show.
+    const part = Math.min(1, time / (clip ? CLIP_ZOOM_SECONDS : entry.seconds)), x = (part + ease(part)) / 2;
+    const close = !clip && entry.index % 2 ? 1 - x : x, zoom = 1 + (near.zoom - 1) * close;
     if (clip) await this.nextFrame(time);
+    ctx.drawImage(this.background('back'), 0, 0);
     ctx.save();
-    ctx.translate(W / 2, H / 2); ctx.scale(push, push); ctx.translate(-W / 2, -H / 2);
-    ctx.drawImage(this.back, 0, 0);
+    ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.rotate(-card.tilt * close);
+    ctx.translate(-W / 2 - (near.x - W / 2) * close, -H / 2 - (near.y - H / 2) * close);
+    ctx.drawImage(this.back, 0, 0, W, H);
     ctx.translate(card.x, card.y); ctx.rotate(card.tilt);
     if (clip) ctx.drawImage(this.current.canvas, -card.w / 2 - 1, -card.h / 2 - 1, card.w + 2, card.h + 2);
-    ctx.drawImage(card.canvas, -card.width / 2, -card.height / 2);
+    ctx.drawImage(card.canvas, -card.width / 2, -card.height / 2, card.width, card.height);
     ctx.restore();
   }
   async openClip() {
-    const { item } = this.entry, { card } = this;
+    const { item } = this.entry, { card, near } = this;
     this.input = new Input({ source: new BlobSource(item.file), formats: ALL_FORMATS });
     // Only two frames are held at a time, so a small pool is safe and saves memory.
     const sink = new CanvasSink(await this.input.getPrimaryVideoTrack(), {
-      width: Math.max(2, Math.round(card.w)), height: Math.max(2, Math.round(card.h)), fit: 'fill', poolSize: 3 });
+      width: Math.max(2, Math.round(card.w * near.zoom)), height: Math.max(2, Math.round(card.h * near.zoom)), fit: 'fill', poolSize: 3 });
     this.frames = sink.canvases(item.first);
     this.current = (await this.frames.next()).value;
     this.next = (await this.frames.next()).value;
@@ -149,11 +175,10 @@ class PhotoPage extends Page {
 }
 
 // Puts the new page over the old one, which is already on the canvas. x goes from 0 to 1.
-const MIXED = Object.keys(MOVES).filter(name => name !== 'mix');
-export function transition(ctx, image, look, x, index = 0) {
-  const { width: W, height: H } = image, old = ctx.canvas;
-  // 7 shares no factor with the number of ways, so all of them come by before any repeats.
-  const move = look.move === 'mix' ? MIXED[index * 7 % MIXED.length] : look.move;
+// Every change is a different one. 7 shares no factor with 10, so all ten come by before any repeats.
+const MOVES = ['turn', 'slide', 'rise', 'fade', 'wipe', 'circle', 'heart', 'doors', 'blinds', 'zoom'];
+function transition(ctx, image, look, x, index) {
+  const { width: W, height: H } = image, old = ctx.canvas, move = MOVES[index * 7 % MOVES.length];
   const part = (left, top, width, height) => { ctx.beginPath(); ctx.rect(left, top, width, height); ctx.clip(); ctx.drawImage(image, 0, 0); };
   ctx.save();
   if (move === 'slide') {

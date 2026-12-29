@@ -43,7 +43,7 @@ A personal iPhone web app that turns photos and video clips into a video album w
 - By default, pick the ratio that best matches her photos. She can change it.
 - Low-resolution and scanned photos get gentler zooming, so they do not look blurry.
 - Test WeChat's length and size limits on her phone before setting the default quality.
-- Never cut off photos: show each one whole, inside the look's frame.
+- Never cut off photos: show each one whole, inside the look's frame. Only exception: the closest moment of the zoom (see below).
 - Photo duration depends on theme: about 3 seconds for lively, 4 seconds for calm.
 - Length choice: 短 / 中 / 长 (short, medium, long), with medium as the default. It changes how long each photo shows, within a comfortable range. It never drops photos or cuts clips without asking.
 - The preview plays live on screen, without generating the full video first.
@@ -69,11 +69,11 @@ A personal iPhone web app that turns photos and video clips into a video album w
 - Proposed: three variations per theme. Build one per theme first, then add the rest.
 - Keep her photos, order, crops, captions and title. Provide a button to return to the previous style.
 
-### Effects and page changes
-Added at my request; both are optional.
-- 特效: snow, petals, leaves, balloons, fireworks, confetti, hearts or stars over the whole album. Off by default. 换个风格 keeps it.
-- 换页: ten ways to change from one page to the next, or a mix. By default it follows the look, and 换个风格 resets it.
-- Both screens show small moving samples made from her own photos.
+### Effects, page changes and zoom
+Added at my request.
+- 特效, optional: snow, petals, leaves, balloons, fireworks, confetti, hearts or stars over the whole album. Off by default. 换个风格 keeps it. The screen shows small moving samples on her own photo.
+- Page changes: always a different one each time, from ten kinds. Not a choice (my decision).
+- Zoom: clear, and photos take turns. In: from the normal size until the frame is outside the picture. Out: the reverse. At its largest, a photo of another shape than the video goes up to 15% further, so its edges are briefly outside (my decision). Words stay visible. Clips move in during the first 3 seconds and stay large.
 
 ### Built-in help
 - A short how-to video in Simplified Chinese, bundled so it plays offline, with large on-screen text.

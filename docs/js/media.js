@@ -9,9 +9,9 @@ export function makeCanvas(width, height) {
   return canvas;
 }
 export function freeCanvas(canvas) { if (canvas) canvas.width = canvas.height = 0; }
-const toJpeg = (canvas, quality) => new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+export const toJpeg = (canvas, quality) => new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
 
-async function makeThumb(source, sw, sh) {
+export async function makeThumb(source, sw, sh) {
   const canvas = makeCanvas(320, 320), s = Math.max(320 / sw, 320 / sh);
   canvas.getContext('2d').drawImage(source, (320 - sw * s) / 2, (320 - sh * s) / 2, sw * s, sh * s);
   const blob = await toJpeg(canvas, 0.8);
@@ -60,6 +60,30 @@ async function importClip(file) {
   } finally {
     input.dispose();
   }
+}
+
+// Shows single pictures from a clip. While one is being found, only the newest request waits.
+export async function clipFrames(item) {
+  const input = new Input({ source: new BlobSource(item.file), formats: ALL_FORMATS });
+  const s = Math.min(1, 640 / Math.max(item.width, item.height));
+  const sink = new CanvasSink(await input.getPrimaryVideoTrack(), { width: Math.round(item.width * s), height: Math.round(item.height * s), fit: 'fill', poolSize: 1 });
+  const waiting = new Map();
+  let busy = false, closed = false;
+  async function work() {
+    if (busy) return;
+    busy = true;
+    while (waiting.size && !closed) {
+      const [canvas, time] = waiting.entries().next().value;
+      waiting.delete(canvas);
+      try {
+        const frame = await sink.getCanvas(item.first + time);
+        if (frame && !closed) { canvas.width = frame.canvas.width; canvas.height = frame.canvas.height; canvas.getContext('2d').drawImage(frame.canvas, 0, 0); }
+      } catch (error) { if (!closed) console.error(error); }
+    }
+    busy = false;
+    if (closed) input.dispose();
+  }
+  return { draw(canvas, time) { waiting.set(canvas, time); work(); }, close() { closed = true; if (!busy) input.dispose(); } };
 }
 
 // Same name, type and size means the same photo was chosen again.

@@ -1,6 +1,8 @@
 import { DEFAULT_THEME, LENGTHS, MUSIC, SHAPES, THEMES, TITLES, bestShape, photoSeconds } from './themes.js';
 import { importFile, keyOf } from './media.js';
 import { Preview, buildTimeline, inspect, makeVideo } from './movie.js';
+import { dragToMove } from './drag.js';
+import { setUpEditor } from './editor.js';
 import { setUpOffline } from './offline.js';
 import * as store from './store.js';
 
@@ -60,16 +62,18 @@ async function soundReady() {
 
 // ---------- Album ----------
 
-// { id, created, items, theme, look, shape, length, title, captions }
+// { id, created, items, theme, look, shape, length, title, captions, trims }
 // shape is null while it follows her photos. captions maps a photo's id to its text.
+// trims maps a clip's id to { from, to } in seconds. A changed photo keeps its own edit and original.
 let album = null;
-const fresh = () => ({ theme: DEFAULT_THEME, look: 0, shape: null, length: 'medium', title: '', captions: {} });
+const fresh = () => ({ theme: DEFAULT_THEME, look: 0, shape: null, length: 'medium', title: '', captions: {}, trims: {} });
 const lookOf = a => THEMES[a.theme].looks[a.look];
 const shapeOf = a => a.shape || bestShape(a.items);
+const trimmed = (a, item) => { const t = a.trims[item.id]; return t ? { ...item, first: item.first + t.from, seconds: t.to - t.from } : item; };
 // Everything the drawing code needs.
-const plan = a => ({ items: a.items, look: lookOf(a), photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, captions: a.captions });
+const plan = a => ({ items: a.items.map(i => trimmed(a, i)), look: lookOf(a), photoSeconds: photoSeconds(lookOf(a), a.length), title: a.title, captions: a.captions });
 // Two albums with the same stamp make exactly the same video.
-const stampOf = a => JSON.stringify([a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.items.map(i => [i.id, a.captions[i.id] || ''])]);
+const stampOf = a => JSON.stringify([a.id, a.theme, a.look, shapeOf(a), a.length, a.title, a.items.map(i => [i.id, a.captions[i.id] || '', ...[i.edit || a.trims[i.id]].filter(Boolean)])]);
 let removed = null;    // the last item taken out, for undo
 let saving = Promise.resolve(), saveFailed = false;
 // Shown on the next screen that can show a message, so it is never missed.
@@ -81,7 +85,7 @@ function warnSave() {
 
 const recordOf = a => ({
   id: a.id, created: a.created, updated: Date.now(),
-  theme: a.theme, look: a.look, shape: a.shape, length: a.length, title: a.title, captions: { ...a.captions },
+  theme: a.theme, look: a.look, shape: a.shape, length: a.length, title: a.title, captions: { ...a.captions }, trims: { ...a.trims },
   order: a.items.map(i => i.id), thumb: a.items[0]?.thumb,
   photos: a.items.filter(i => i.kind === 'photo').length,
 });
@@ -163,7 +167,7 @@ async function openAlbum(record) {
     if (THEMES[record.theme]) { album.theme = record.theme; if (THEMES[record.theme].looks[record.look]) album.look = record.look; }
     if (SHAPES[record.shape]) album.shape = record.shape;
     if (LENGTHS[record.length]) album.length = record.length;
-    album.title = record.title || ''; album.captions = { ...record.captions };
+    album.title = record.title || ''; album.captions = { ...record.captions }; album.trims = { ...record.trims };
     before = null;
     goAlbum();
     if (items.length < record.order.length) say('有几张照片没有找到，其他的都在。');
@@ -349,34 +353,68 @@ for (const id of ['titleInput', 'captionInput']) {
 
 // ---------- Changing photos ----------
 
-let chosenUrls = [];
-function goPhotos() { removed = null; $('undo').hidden = true; show('photos'); drawChosen(); }
-function drawChosen() {
+let pictures = new Map();   // the small picture of each item, so the list does not flicker
+function pictureOf(item) {
+  const old = pictures.get(item.id);
+  if (old?.blob === item.thumb) return old.element;
+  if (old) URL.revokeObjectURL(old.element.src);
+  const element = thumb(item.thumb, []);
+  element.draggable = false;
+  pictures.set(item.id, { blob: item.thumb, element });
+  return element;
+}
+// near: the item to show, after coming back from changing it.
+function goPhotos(near) {
+  removed = null; $('undo').hidden = true;
+  show('photos'); drawChosen(near); warnSave();
+  if (near) $('chosen').children[album.items.indexOf(near)]?.scrollIntoView({ block: 'center' });
+}
+function drawChosen(moved) {
   const { items } = album, photos = items.filter(i => i.kind === 'photo').length;
   $('count').textContent = countText(photos, items.length - photos);
-  chosenUrls.forEach(url => URL.revokeObjectURL(url));
-  chosenUrls = [];
+  for (const [id, { element }] of pictures) if (!items.some(i => i.id === id)) { URL.revokeObjectURL(element.src); pictures.delete(id); }
   $('chosen').replaceChildren(...items.map((item, i) => {
-    const row = document.createElement('li'), label = document.createElement('p'), button = document.createElement('button');
-    label.textContent = `第 ${i + 1} 个，${item.kind === 'photo' ? '照片' : '视频'}`;
-    button.className = 'second'; button.textContent = '拿掉';
-    button.setAttribute('aria-label', `拿掉${label.textContent}`);
-    button.onclick = () => {
+    const row = document.createElement('li'), label = document.createElement('p');
+    label.textContent = `第 ${i + 1} 个，${item.kind === 'photo' ? '照片' : `视频，${Math.round(trimmed(album, item).seconds)} 秒`}`;
+    const button = (text, run) => {
+      const b = document.createElement('button');
+      b.className = 'second'; b.textContent = text; b.onclick = run;
+      b.setAttribute('aria-label', `${text}${label.textContent}`);
+      return b;
+    };
+    const arrows = document.createElement('div'), sign = text => Object.assign(document.createElement('b'), { textContent: text });
+    const earlier = button('往前', () => move(i, i - 1)), later = button('往后', () => move(i, i + 1));
+    earlier.prepend(sign('←')); later.prepend(sign('→'));
+    earlier.classList.toggle('off', i === 0); later.classList.toggle('off', i === items.length - 1);
+    arrows.className = 'arrows'; arrows.append(earlier, later);
+    const words = document.createElement('p');
+    words.className = 'written'; words.textContent = album.captions[item.id] || '';
+    row.classList.toggle('moved', item === moved);
+    row.append(pictureOf(item), label, words, arrows, button('修改', () => editor.open(item)), button('拿掉', () => {
       removed = { item, index: i };
       album.items = items.filter(other => other !== item);
       changed(() => store.deleteItem(item.id));
       $('undo').hidden = false;
       $('undo').scrollIntoView({ block: 'center' });
-    };
-    const words = document.createElement('p'), write = document.createElement('button');
-    words.className = 'written'; words.textContent = album.captions[item.id] || '';
-    write.className = 'second'; write.textContent = album.captions[item.id] ? '改文字' : '写文字';
-    write.setAttribute('aria-label', `给${label.textContent}${write.textContent}`);
-    write.onclick = () => goCaption(item);
-    row.append(thumb(item.thumb, chosenUrls), label, words, write, button);
+    }));
     return row;
   }));
 }
+function move(from, to) {
+  const rows = $('chosen').children, item = album.items[from], top = rows[from].getBoundingClientRect().top;
+  const items = album.items.toSpliced(from, 1);
+  album.items = items.toSpliced(to, 0, item);
+  say(''); drawChosen(item); saveAlbum();
+  // Follow the photo, so her finger stays over the same button row.
+  scrollBy(0, rows[to].getBoundingClientRect().top - top);
+}
+dragToMove($('chosen'), move);
+const editor = setUpEditor({
+  show, say, options, note,
+  keep: item => { saveAlbum(); return save(() => store.saveItem(item)); },
+  trims: () => album.trims, keepTrims: () => saveAlbum(),
+  caption: item => goCaption(item), captionOf: item => album.captions[item.id] || '', leave: item => goPhotos(item),
+});
 function changed(storeItem) {
   say(''); drawChosen(); saveAlbum(); save(storeItem);
 }
@@ -392,8 +430,7 @@ function goCaption(item) {
 }
 function setCaption(text) {
   if (text) album.captions[captionItem.id] = text; else delete album.captions[captionItem.id];
-  saveAlbum(); goPhotos();
-  $('chosen').children[album.items.indexOf(captionItem)]?.scrollIntoView({ block: 'center' });
+  saveAlbum(); goPhotos(captionItem);
 }
 $('captionUse').onclick = () => setCaption($('captionInput').value.trim());
 $('captionClear').onclick = () => setCaption('');
@@ -513,7 +550,7 @@ $('save').onclick = async () => {
 
 $('new').onclick = () => choose('new');
 $('add').onclick = () => choose('add');
-const back = { theme: () => goAlbum(), title: () => goAlbum(), length: () => goAlbum(), shape: () => goAlbum(), caption: () => goPhotos(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
+const back = { theme: () => goAlbum(), title: () => goAlbum(), length: () => goAlbum(), shape: () => goAlbum(), caption: () => goPhotos(captionItem), one: () => editor.back(), album: goHome, photos: leavePhotosOrHome, done: () => { $('player').replaceChildren(); goAlbum(); }, check: goHome };
 function leavePhotosOrHome() { if (album.items.length) goAlbum(); else goHome(); }
 for (const button of document.querySelectorAll('.back')) button.onclick = () => { unlockSound(); back[screenName](); };
 

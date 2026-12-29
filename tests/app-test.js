@@ -72,6 +72,10 @@ async function main() {
   await until(() => $('offline').classList.contains('ok'), 15);
   await check($('offline').textContent === '可以离线使用了', 'offline files verified');
   await check(!$('new').hidden && screen() === 'home', 'home opens');
+  const change = async i => { $('chosen').children[i].querySelector('[aria-label^=修改]').click(); await until(() => screen() === 'one'); await wait(60); };
+  const press = async (text, nth = 0) => { [...$('panel').querySelectorAll('button')].filter(b => b.textContent.startsWith(text))[nth].click(); await wait(60); };
+  const done = async () => { $('oneDone').click(); await wait(60); };
+  const leave = async () => { await done(); await until(() => screen() === 'photos', 5); };
   if (part === 'big') { await big(); return; }
   if (part === 'flow') {
     const p = [await photo(1, 900, 1200), await photo(2, 1200, 900), await photo(3, 900, 1200)], c = await clip(5);
@@ -125,7 +129,7 @@ async function main() {
     await tap('titleUse'); await check(screen() === 'title' && message(), 'empty title explained', message());
     await option('titles', '全家福'); await check(screen() === 'album' && $('toTitle').textContent.includes('全家福') && $('finished').hidden, 'title chosen');
     await tap('toTitle'); $('titleInput').value = '苏姨七十五岁生日'; await tap('titleUse'); await check($('toTitle').textContent.includes('苏姨七十五岁生日'), 'own title');
-    await tap('edit'); $('chosen').children[1].querySelector('[aria-label^=给]').click(); await wait(60);
+    await tap('edit'); await change(1); await press('写文字'); await until(() => screen() === 'caption');
     await check(screen() === 'caption', 'caption screen');
     $('captionInput').value = '大家一起包饺子'; await tap('captionUse');
     await check($('chosen').children[1].textContent.includes('大家一起包饺子'), 'caption shown in the list'); await tap('photosDone');
@@ -158,7 +162,62 @@ async function main() {
     const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
     // title 3.4 + photo 4.48 + clip 5 + page of two photos 6.72 + ending 3.2, minus 4 changes of 0.8
     await check(Math.abs(video?.duration - 19.6) < .2 && video.videoWidth === 1080 && video.videoHeight === 1920, 'video uses every choice', `${video?.duration} ${video?.videoWidth}x${video?.videoHeight} ${message()}`);
-    await wait(700); location.search = '?part=reopen';
+    await wait(700); location.search = '?part=change';
+  } else if (part === 'change') {
+    // Order, colours, crop and trim. Everything is put back, so the next part finds the album as it was.
+    await until(() => $('albums').children.length, 5);
+    $('albums').querySelector('.open').click(); await until(() => screen() === 'album'); $('edit').click(); await wait(100);
+    const list = $('chosen'), names = () => [...list.children].map(li => li.querySelector('img').src.slice(-6)).join(), was = names(), order = was.split(',');
+    const arrow = async (i, text) => { list.children[i].querySelector(`[aria-label^=${text}]`).click(); await wait(80); };
+    await arrow(0, '往后'); await check(names() === [order[1], order[0], ...order.slice(2)].join(), 'arrow moves one place', $('count').textContent);
+    await arrow(1, '往前'); await check(names() === was, 'arrow moves it back');
+    await check(list.children[0].querySelector('[aria-label^=往前]').classList.contains('off') && list.lastChild.querySelector('[aria-label^=往后]').classList.contains('off'), 'no arrow past the ends');
+    const drag = async (from, to) => {
+      const at = i => { const r = list.children[i].querySelector('img').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      list.children[Math.min(from, to)].scrollIntoView({ block: 'center' }); await wait(100);
+      const img = list.children[from].querySelector('img'), fire = (type, [x, y]) => { const t = new Touch({ identifier: 1, target: img, clientX: x, clientY: y }); img.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); };
+      const a = at(from), b = at(to); fire('touchstart', a); await wait(400); fire('touchmove', b); await wait(80); fire('touchend', b); await wait(100);
+    };
+    await drag(0, 1); await check(names() === [order[1], order[0], ...order.slice(2)].join() && !document.querySelector('.ghost'), 'dragging moves a photo');
+    await drag(1, 0); await check(names() === was, 'dragging back');
+    // colours
+    const spot = () => [...$('view').getContext('2d').getImageData(20, 20, 1, 1).data].slice(0, 3), grey = ([r, g, b]) => Math.max(r, g, b) - Math.min(r, g, b) < 4;
+    await change(0); const plain = spot(), shape = $('view').width / $('view').height;
+    await press('颜色'); await check($('panel').children.length === 6, 'six colours');
+    await press('黑白'); await check(!grey(plain) && grey(spot()), 'black and white', `${plain} to ${spot()}`); await done();
+    await press('明暗'); const dim = spot(); await press('亮一点'); await press('亮一点'); await check(spot()[0] > dim[0] + 10, 'brighter', `${dim} to ${spot()}`);
+    for (let i = 0; i < 4; i++) await press('暖一点'); await check($('panel').textContent.includes('到头了'), 'limit is explained'); await done();
+    await press('裁剪'); await press('方的'); await check($('view').width === $('view').height, 'square crop');
+    await press('放大'); await press('放大'); await press('看右边'); const text = $('oneHint').textContent; for (let i = 0; i < 6; i++) await press('看右边');
+    await check(text.startsWith('先放大') && $('oneHint').textContent.includes('到边了'), 'edge is explained'); await done(); await leave();
+    await check(names() !== was, 'list shows the changed photo');
+    await change(0); await check($('panel').textContent.includes('恢复原样') && $('view').width === $('view').height, 'change is kept');
+    await press('恢复原样'); await check(Math.abs($('view').width / $('view').height - shape) < .01 && String(spot()) === String(plain), 'original comes back'); await leave();
+    await change(1); await press('剪短');
+    await until(() => [...$('panel').querySelectorAll('canvas')].every(c => c.width !== 300), 5);
+    await check([...$('panel').querySelectorAll('canvas')].every(c => c.width === 640), 'clip pictures show');
+    await press('晚 1 秒', 0); await press('早 1 秒', 1); await check($('panel').textContent.includes('留下 3 秒'), 'clip trimmed', $('panel').querySelector('p').textContent);
+    for (let i = 0; i < 6; i++) await press('早 1 秒', 1); await check($('panel').textContent.includes('留下 1 秒'), 'at least a second stays');
+    await press('恢复全长'); await press('晚 1 秒', 0); await press('晚 1 秒', 0); await done(); await leave();
+    await check(list.children[1].textContent.includes('3 秒'), 'list shows the new length');
+    await change(0); await press('颜色'); await press('黑白'); await done(); await leave(); await wait(300);
+    location.search = '?part=changed';
+  } else if (part === 'changed') {
+    await until(() => $('albums').children.length, 5);
+    $('albums').querySelector('.open').click(); await until(() => screen() === 'album');
+    await check($('finished').hidden, 'old video hidden after changes');
+    $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40);
+    const video = document.querySelector('#player video'); await until(() => video?.readyState >= 1, 5);
+    await check(Math.abs(video?.duration - 17.6) < .2, 'trimmed clip makes a shorter video', video?.duration);
+    const s = await sync(await (await fetch(video.src)).blob());
+    // title 3.4 + photo 4.48, minus 2 changes of 0.8: the clip runs from 6.28 to 9.28 and starts at its own second 2.
+    const near = [7.28, 8.28].map(t => [s.beeps, s.flashes].map(l => Math.min(...l.map(x => Math.abs(x - t)))));
+    await check(near.flat().every(d => d < .08), 'trimmed picture and sound in sync', JSON.stringify(near.map(n => n.map(x => +x.toFixed(3)))));
+    document.querySelector('#done .back').click(); await wait(100); $('edit').click(); await wait(100);
+    await change(0); await check($('panel').textContent.includes('黑白'), 'photo change kept after closing'); await press('恢复原样'); await leave();
+    await change(1); await press('剪短'); await press('恢复全长'); await done(); await leave(); $('photosDone').click(); await wait(200);
+    $('make').click(); await until(() => screen() === 'done' || screen() === 'album', 40); await wait(700);
+    location.search = '?part=reopen';
   } else if (part === 'reopen') {
     await until(() => $('albums').children.length, 5);
     await check($('albums').textContent.includes('3 张照片，1 段视频'), 'album kept after closing', $('albums').textContent);

@@ -21,7 +21,7 @@ trap "kill $SERVER; rm -rf $T" EXIT
 for i in $(seq 30); do curl -s -o /dev/null localhost:$PORT/ && break; sleep .1; done
 xcrun simctl terminate $SIM com.apple.mobilesafari 2>/dev/null
 xcrun simctl openurl $SIM "http://localhost:$PORT/clear.html"
-for i in $(seq $([ $PART = big ] && echo 800 || echo 230)); do grep -qE 'log\?(end|FAIL)' $T/log && break; sleep .5; done
+for i in $(seq $([ $PART = big ] && echo 800 || echo 320)); do grep -qE 'log\?(end|FAIL)' $T/log && break; sleep .5; done
 python3 - $T/log <<'P'
 import re, sys, urllib.parse
 lines = [urllib.parse.unquote(m) for m in re.findall(r'log\?(\S+)', open(sys.argv[1]).read())]

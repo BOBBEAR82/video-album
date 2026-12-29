@@ -175,7 +175,7 @@ Never add: social feeds, ads, subscriptions or accounts.
 - [x] Both iOS versions (see `CLAUDE.local.md`)
 - [ ] Help video recording
 - [ ] Approval of the music tracks Claude shortlists; record source and licence in `MUSIC_LICENSES.md`
-- [ ] An app icon idea or photo
+- [x] An app icon (photos with a flower and a gold play button, chosen by me)
 
 ## Working rules for Claude Code
 
